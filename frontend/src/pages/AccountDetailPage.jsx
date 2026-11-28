@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Check } from 'lucide-react';
 import { api, errorMessage } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useFetch } from '../hooks/useFetch.js';
@@ -101,7 +102,7 @@ export default function AccountDetailPage() {
 
   function onDealStageChanged(updated) {
     refresh();
-    if (updated.suggest_subscription && window.confirm('Deal won! Add the tool sold as a subscription now (for renewal tracking)?')) {
+    if (updated.suggest_subscription && window.confirm('Deal won. Add the tool sold as a subscription now, so its renewal is tracked?')) {
       setModal({
         type: 'subscription',
         prefill: { product_id: updated.product_id, value_inr: updated.final_value_inr, start_date: String(updated.won_at || '').slice(0, 10), deal_id: updated.id },
@@ -124,7 +125,9 @@ export default function AccountDetailPage() {
       <div className="page-header">
         <div>
           <div className="breadcrumb">
-            <Link to={backTo}>← Back</Link>
+            <Link to={backTo} className="back-link">
+              <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Back
+            </Link>
           </div>
           <h1>
             {account.name} <LifecycleBadge stage={account.lifecycle_stage} />
@@ -304,7 +307,9 @@ export default function AccountDetailPage() {
             <ul className="checklist">
               {qualificationChecklist(account).map((item) => (
                 <li key={item.label} className={item.value ? 'done' : ''}>
-                  <span className="check" aria-hidden="true">{item.value ? '✓' : ''}</span>
+                  <span className="check" aria-hidden="true">
+                    <Check size={12} strokeWidth={2} />
+                  </span>
                   <span className="checklist-label">{item.label}</span>
                   <span className={item.value ? '' : 'muted'}>{item.value || 'Unknown'}</span>
                 </li>

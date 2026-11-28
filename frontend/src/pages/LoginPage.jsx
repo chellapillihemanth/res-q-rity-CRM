@@ -27,10 +27,11 @@ export default function LoginPage() {
   return (
     <div className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
-        <div className="brand brand-lg">
-          Res-Q-Rity <span>CRM</span>
+        <img src="/logo.png" alt="Res-Q-Rity" className="login-logo" />
+        <div>
+          <h1 className="login-title">Sales CRM</h1>
+          <p className="muted">Prospects, calls, deals and renewals in one place</p>
         </div>
-        <p className="muted">Sign in to continue</p>
         <label className="field">
           <span className="field-label">Email</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />

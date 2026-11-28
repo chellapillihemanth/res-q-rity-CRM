@@ -120,7 +120,11 @@ function Board({ deals, onChanged, onLog }) {
                   {d.account_name}
                 </Link>
                 <div className="deal-card-meta">
-                  <span>{formatRange(d.expected_min_inr, d.expected_max_inr)}</span>
+                  {d.expected_min_inr || d.expected_max_inr ? (
+                    <span>{formatRange(d.expected_min_inr, d.expected_max_inr)}</span>
+                  ) : (
+                    <span className="muted small">Value not set</span>
+                  )}
                   {d.deal_type !== 'new' && <span className="badge badge-lead">{dealTypeLabel(d.deal_type)}</span>}
                 </div>
                 <div className="deal-card-meta small">
@@ -132,7 +136,7 @@ function Board({ deals, onChanged, onLog }) {
                 <div className="deal-card-actions">
                   <DealStageControl deal={d} onChanged={onChanged} />
                   <button className="btn btn-sm" onClick={() => onLog(d)}>
-                    Log call result
+                    Log call
                   </button>
                 </div>
               </div>
