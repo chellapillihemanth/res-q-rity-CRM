@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useFetch } from '../hooks/useFetch.js';
 import Modal from '../components/Modal.jsx';
 import ActivityList from '../components/ActivityList.jsx';
-import ActivityForm from '../components/forms/ActivityForm.jsx';
+import CallResultForm from '../components/forms/CallResultForm.jsx';
 import CallButton from '../components/CallButton.jsx';
 import { LifecycleBadge } from '../components/Badge.jsx';
 import { formatDate, formatDateTime, formatDuration, formatINR, stageLabel } from '../utils/format.js';
@@ -131,8 +131,8 @@ export default function MyDayPage() {
       </div>
 
       {logFor && (
-        <Modal title="Log activity" onClose={() => setLogFor(null)} wide>
-          <ActivityForm
+        <Modal title="Call result" onClose={() => setLogFor(null)} wide>
+          <CallResultForm
             accountId={logFor.accountId}
             dealId={logFor.dealId}
             contactId={logFor.contactId}
@@ -165,6 +165,7 @@ function FollowUpTable({ rows, today, showOwner, onLog }) {
         <tr>
           <th>Due</th>
           <th>Company</th>
+          <th>To do</th>
           <th>Deal</th>
           <th>Last contact</th>
           {showOwner && <th>Owner</th>}
@@ -179,7 +180,9 @@ function FollowUpTable({ rows, today, showOwner, onLog }) {
             </td>
             <td>
               <Link to={`/accounts/${f.account_id}`}>{f.account_name}</Link> <LifecycleBadge stage={f.lifecycle_stage} />
+              {f.contact_name && <div className="muted small">{f.contact_name}</div>}
             </td>
+            <td>{f.next_step || <span className="muted">Follow up</span>}</td>
             <td>
               {f.deal_title ? (
                 <>
@@ -193,8 +196,11 @@ function FollowUpTable({ rows, today, showOwner, onLog }) {
             <td className="muted small">{f.last_activity_at ? formatDateTime(f.last_activity_at) : 'Never'}</td>
             {showOwner && <td>{f.owner_name}</td>}
             <td className="row-actions">
-              <button className="btn btn-sm btn-primary" onClick={() => onLog({ accountId: f.account_id, dealId: f.deal_id })}>
-                Log call
+              {f.contact_phone && (
+                <CallButton phone={f.contact_phone} onCall={() => onLog({ accountId: f.account_id, dealId: f.deal_id, contactId: f.contact_id })} />
+              )}
+              <button className="btn btn-sm" onClick={() => onLog({ accountId: f.account_id, dealId: f.deal_id, contactId: f.contact_id })}>
+                Log result
               </button>
             </td>
           </tr>

@@ -14,6 +14,7 @@ import SubscriptionForm from '../components/forms/SubscriptionForm.jsx';
 import ActivityForm from '../components/forms/ActivityForm.jsx';
 import ActivityList from '../components/ActivityList.jsx';
 import CallButton from '../components/CallButton.jsx';
+import CallResultForm from '../components/forms/CallResultForm.jsx';
 import {
   LIFECYCLE_STAGES,
   dealTypeLabel,
@@ -115,8 +116,8 @@ export default function AccountDetailPage() {
         </div>
         <div className="filters">
           {canEdit && (
-            <button className="btn btn-primary" onClick={() => setModal({ type: 'activity' })}>
-              Log activity
+            <button className="btn btn-primary" onClick={() => setModal({ type: 'call' })}>
+              Log call result
             </button>
           )}
           {canEdit && (
@@ -184,7 +185,10 @@ export default function AccountDetailPage() {
             <dt>Last contact</dt>
             <dd>{account.last_activity_at ? formatDateTime(account.last_activity_at) : 'Never'}</dd>
             <dt>Next follow-up</dt>
-            <dd className={`followup-${followUpState(account.next_follow_up_at)}`}>{formatDate(account.next_follow_up_at)}</dd>
+            <dd className={`followup-${followUpState(account.next_follow_up_at)}`}>
+              {formatDate(account.next_follow_up_at)}
+              {account.next_step && account.next_follow_up_at && <div className="next-step">{account.next_step}</div>}
+            </dd>
           </dl>
           {account.notes && <p className="notes">{account.notes}</p>}
         </section>
@@ -216,7 +220,7 @@ export default function AccountDetailPage() {
                     <td className="row-actions">
                       {canEdit && (
                         <>
-                          <CallButton phone={c.phone} onCall={() => setModal({ type: 'activity', contactId: c.id })} />
+                          <CallButton phone={c.phone} onCall={() => setModal({ type: 'call', contactId: c.id })} />
                           <button className="btn btn-sm btn-ghost" onClick={() => setModal({ type: 'contact', record: c })}>
                             Edit
                           </button>
@@ -240,9 +244,14 @@ export default function AccountDetailPage() {
           <div className="card-header">
             <h2>Activity ({activities.length})</h2>
             {canEdit && (
-              <button className="btn btn-sm" onClick={() => setModal({ type: 'activity' })}>
-                Log activity
-              </button>
+              <div className="row-actions">
+                <button className="btn btn-sm" onClick={() => setModal({ type: 'call' })}>
+                  Log call result
+                </button>
+                <button className="btn btn-sm btn-ghost" onClick={() => setModal({ type: 'activity' })}>
+                  Add meeting / email / note
+                </button>
+              </div>
             )}
           </div>
           <ActivityList activities={activities} emptyText="No calls or meetings logged yet." />
@@ -285,11 +294,14 @@ export default function AccountDetailPage() {
                       <DealStageControl deal={d} onChanged={onDealStageChanged} />
                     </td>
                     <td className="num">{d.stage === 'won' ? formatINR(d.final_value_inr) : formatRange(d.expected_min_inr, d.expected_max_inr)}</td>
-                    <td className={`followup-${followUpState(d.next_follow_up_at)}`}>{formatDate(d.next_follow_up_at)}</td>
+                    <td className={`followup-${followUpState(d.next_follow_up_at)}`}>
+                      {formatDate(d.next_follow_up_at)}
+                      {d.next_step && d.next_follow_up_at && <div className="next-step">{d.next_step}</div>}
+                    </td>
                     <td>{d.owner_name || '—'}</td>
                     <td className="row-actions">
                       {canEdit && d.stage !== 'won' && d.stage !== 'lost' && (
-                        <button className="btn btn-sm" onClick={() => setModal({ type: 'activity', dealId: d.id })}>
+                        <button className="btn btn-sm" onClick={() => setModal({ type: 'call', dealId: d.id })}>
                           Log call
                         </button>
                       )}
@@ -403,12 +415,24 @@ export default function AccountDetailPage() {
           />
         </Modal>
       )}
-      {modal?.type === 'activity' && (
-        <Modal title="Log activity" onClose={close} wide>
-          <ActivityForm
+      {modal?.type === 'call' && (
+        <Modal title="Call result" onClose={close} wide>
+          <CallResultForm
             accountId={id}
             dealId={modal.dealId}
             contactId={modal.contactId}
+            onSaved={() => {
+              close();
+              refresh();
+            }}
+            onCancel={close}
+          />
+        </Modal>
+      )}
+      {modal?.type === 'activity' && (
+        <Modal title="Add meeting, email or note" onClose={close} wide>
+          <ActivityForm
+            accountId={id}
             onSaved={() => {
               close();
               refresh();

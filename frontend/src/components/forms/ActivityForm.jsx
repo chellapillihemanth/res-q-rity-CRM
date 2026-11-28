@@ -28,7 +28,7 @@ export default function ActivityForm({ accountId, dealId, contactId, onSaved, on
   const openDeals = (data?.deals || []).filter((d) => d.stage !== 'won' && d.stage !== 'lost');
 
   const [form, setForm] = useState({
-    type: 'call',
+    type: 'meeting',
     contact_id: contactId || '',
     deal_id: dealId || '',
     direction: 'outbound',
@@ -90,7 +90,8 @@ export default function ActivityForm({ accountId, dealId, contactId, onSaved, on
       <div className="field field-full">
         <span className="field-label">Type</span>
         <div className="segmented">
-          {ACTIVITY_TYPES.map((t) => (
+          {/* Calls use the guided "Call result" screen instead */}
+          {ACTIVITY_TYPES.filter((t) => t.value !== 'call').map((t) => (
             <button
               type="button"
               key={t.value}

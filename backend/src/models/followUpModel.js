@@ -15,7 +15,13 @@ async function due({ ownerId, until }) {
   const [rows] = await pool.query(
     `SELECT 'deal' AS kind, d.id AS deal_id, d.title AS deal_title, d.stage AS deal_stage,
             a.id AS account_id, a.name AS account_name, a.lifecycle_stage,
-            d.next_follow_up_at AS due_date, d.owner_id, u.name AS owner_name, a.last_activity_at
+            d.next_follow_up_at AS due_date, d.next_step, d.owner_id, u.name AS owner_name, a.last_activity_at,
+            (SELECT c.id FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_id,
+            (SELECT c.name FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_name,
+            (SELECT c.phone FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_phone
      FROM deals d
      JOIN accounts a ON a.id = d.account_id
      LEFT JOIN users u ON u.id = d.owner_id
@@ -25,7 +31,13 @@ async function due({ ownerId, until }) {
      UNION ALL
      SELECT 'account', NULL, NULL, NULL,
             a.id, a.name, a.lifecycle_stage,
-            a.next_follow_up_at, a.owner_id, u.name, a.last_activity_at
+            a.next_follow_up_at, a.next_step, a.owner_id, u.name, a.last_activity_at,
+            (SELECT c.id FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1),
+            (SELECT c.name FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1),
+            (SELECT c.phone FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1)
      FROM accounts a
      LEFT JOIN users u ON u.id = a.owner_id
      WHERE a.deleted_at IS NULL

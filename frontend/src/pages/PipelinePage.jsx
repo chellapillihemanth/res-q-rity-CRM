@@ -6,7 +6,7 @@ import Modal from '../components/Modal.jsx';
 import OwnerSelect from '../components/OwnerSelect.jsx';
 import DealStageControl from '../components/DealStageControl.jsx';
 import DealForm from '../components/forms/DealForm.jsx';
-import ActivityForm from '../components/forms/ActivityForm.jsx';
+import CallResultForm from '../components/forms/CallResultForm.jsx';
 import { OPEN_STAGES, dealTypeLabel, formatDate, formatINR, formatRange, followUpState } from '../utils/format.js';
 
 const midpoint = (d) => ((d.expected_min_inr ?? d.expected_max_inr ?? 0) + (d.expected_max_inr ?? d.expected_min_inr ?? 0)) / 2;
@@ -82,8 +82,8 @@ export default function PipelinePage() {
       )}
 
       {logFor && (
-        <Modal title={`Log activity – ${logFor.title}`} onClose={() => setLogFor(null)} wide>
-          <ActivityForm
+        <Modal title={`Call result – ${logFor.title}`} onClose={() => setLogFor(null)} wide>
+          <CallResultForm
             accountId={logFor.account_id}
             dealId={logFor.id}
             onSaved={() => {
@@ -125,14 +125,14 @@ function Board({ deals, onChanged, onLog }) {
                 </div>
                 <div className="deal-card-meta small">
                   <span className={`followup-${followUpState(d.next_follow_up_at)}`}>
-                    {d.next_follow_up_at ? `Follow-up ${formatDate(d.next_follow_up_at)}` : 'No follow-up set'}
+                    {d.next_follow_up_at ? `${d.next_step || 'Follow-up'} · ${formatDate(d.next_follow_up_at)}` : 'No follow-up set'}
                   </span>
                   <span className="muted">{d.owner_name}</span>
                 </div>
                 <div className="deal-card-actions">
                   <DealStageControl deal={d} onChanged={onChanged} />
                   <button className="btn btn-sm" onClick={() => onLog(d)}>
-                    Log call
+                    Log call result
                   </button>
                 </div>
               </div>

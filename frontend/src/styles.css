@@ -299,6 +299,35 @@ textarea { resize: vertical; }
 .btn-call:hover { background: var(--good); filter: brightness(1.1); text-decoration: none; }
 .deal-card-actions .stage-select { flex: 1; min-width: 0; }
 
+/* ---------- Guided call result ---------- */
+.call-flow { display: flex; flex-direction: column; gap: 14px; }
+.call-context { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px; background: var(--surface-2); border-radius: 8px; }
+.call-context-selects { display: flex; gap: 10px; flex-wrap: wrap; }
+.call-context-selects label { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.question { display: flex; flex-direction: column; gap: 8px; }
+.question-title { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.question-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+.question-hint { margin-top: -4px; }
+.question-sub { font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 4px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; text-align: left; }
+.choice:hover { border-color: var(--accent); }
+.choice.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.choice.active.choice-good { border-color: var(--good); background: var(--good-soft); color: var(--good); }
+.choice.active.choice-bad { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.choices-sm .choice { padding: 5px 10px; font-size: 13px; }
+.inline-fields { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inline-fields input[type='number'] { width: 90px; }
+.hint-box { background: var(--warn-soft); color: var(--warn); padding: 8px 10px; border-radius: 6px; margin: 0; font-size: 13px; }
+.effects { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 14px; }
+.effects-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 4px; }
+.effects ul { margin: 0; padding-left: 18px; }
+.effects li { margin: 2px 0; }
+.effect-good { color: var(--good); }
+.effect-bad { color: var(--danger); }
+.effect-info { color: var(--text); }
+.next-step { font-size: 12px; color: var(--text-2); }
+
 /* ---------- Small screens ---------- */
 @media (max-width: 900px) {
   .app { flex-direction: column; }

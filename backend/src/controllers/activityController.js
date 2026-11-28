@@ -13,15 +13,17 @@ const {
   ACTIVITY_OUTCOMES,
   OUTCOME_REQUIRED_TYPES,
   PROMOTE_TO_LEAD_OUTCOMES,
+  OPEN_DEAL_STAGES,
   CLOSED_DEAL_STAGES,
 } = require('../config/constants');
+const productModel = require('../models/productModel');
 const activityModel = require('../models/activityModel');
 const accountModel = require('../models/accountModel');
 const contactModel = require('../models/contactModel');
 const dealModel = require('../models/dealModel');
 const auditModel = require('../models/auditModel');
 const { isAdmin, assertCanEdit } = require('../middlewares/auth');
-const { requireFields, requireOneOf, toId, isDateString, todayIST } = require('../utils/helpers');
+const { requireFields, requireOneOf, toId, toRupees, isDateString, todayIST } = require('../utils/helpers');
 const AppError = require('../utils/AppError');
 
 /** 'YYYY-MM-DDTHH:MM' (from <input type="datetime-local">) -> 'YYYY-MM-DD HH:MM:00' */
@@ -106,11 +108,77 @@ async function create(req, res) {
   }
 
   const openDeal = deal && !CLOSED_DEAL_STAGES.includes(deal.stage) ? deal : null;
+  const nextStep = req.body.next_step ? String(req.body.next_step).trim().slice(0, 255) || null : null;
+
+  // ---- Optional results of the call (sent by the guided "Call result" screen) ----
+
+  // Interested prospect -> open a deal for the product they want.
+  let newDeal = null;
+  if (req.body.new_deal && !deal) {
+    const nd = req.body.new_deal;
+    let product = null;
+    if (nd.product_id) {
+      product = await productModel.findById(toId(nd.product_id, 'new_deal.product_id'));
+      if (!product) throw new AppError(400, 'Product not found');
+    }
+    const min = toRupees(nd.expected_min_inr, 'expected_min_inr') ?? null;
+    const max = toRupees(nd.expected_max_inr, 'expected_max_inr') ?? null;
+    if (min != null && max != null && min > max) throw new AppError(400, 'Budget "from" cannot be more than "to"');
+    newDeal = {
+      title: String(nd.title || '').trim() || (product ? `${product.oem_name} ${product.name}` : 'New opportunity'),
+      product_id: product ? product.id : null,
+      expected_min_inr: min,
+      expected_max_inr: max,
+    };
+  }
+
+  // Move the linked open deal forward, or mark it lost.
+  const dealStage = req.body.deal_stage || null;
+  const loseReason = req.body.lose_deal_reason ? String(req.body.lose_deal_reason).trim() : null;
+  if (dealStage && !OPEN_DEAL_STAGES.includes(dealStage)) throw new AppError(400, 'deal_stage must be an open stage');
+  if ((dealStage || loseReason) && !openDeal) throw new AppError(400, 'Pick an open deal to update');
+  if (openDeal && (dealStage || loseReason)) assertCanEdit(req.user, openDeal, 'deal');
+
+  // Not interested -> remove from the prospect list.
+  const disqualify = req.body.disqualify === true;
+
+  const effects = { became_lead: false, deal_created_id: null, deal_stage: null, deal_lost: false, disqualified: false };
 
   const id = await withTransaction(async (conn) => {
+    let stage = account.lifecycle_stage;
+    const moveAccount = async (toStage) => {
+      if (stage === toStage) return;
+      await accountModel.changeStage({ account: { ...account, lifecycle_stage: stage }, toStage, changedBy: req.user.id }, conn);
+      stage = toStage;
+    };
+
+    // 1. New deal (makes the account a lead)
+    let dealId = deal ? deal.id : null;
+    if (newDeal) {
+      dealId = await dealModel.create(
+        {
+          ...newDeal,
+          account_id: accountId,
+          owner_id: account.owner_id || req.user.id,
+          stage: 'first_call',
+          deal_type: 'new',
+          first_call_at: type === 'call' ? todayIST() : null,
+          created_by: req.user.id,
+        },
+        conn
+      );
+      await dealModel.addStageHistory({ dealId, fromStage: null, toStage: 'first_call', changedBy: req.user.id }, conn);
+      effects.deal_created_id = dealId;
+      if (stage === 'prospect') {
+        await moveAccount('lead');
+        effects.became_lead = true;
+      }
+    }
+
+    // 2. The activity itself
     const record = {
       account_id: accountId,
-      deal_id: deal ? deal.id : null,
+      deal_id: dealId,
       contact_id: contactId,
       user_id: req.user.id,
       type,
@@ -120,6 +188,7 @@ async function create(req, res) {
       occurred_at: occurredAt,
       duration_seconds: minutesToSeconds(req.body.duration_minutes),
       next_follow_up_at: nextFollowUp,
+      next_step: nextFollowUp ? nextStep : null,
     };
     const newId = await activityModel.create(record, conn);
     const saved = await activityModel.findById(newId, conn);
@@ -127,25 +196,49 @@ async function create(req, res) {
     // Notes are internal; everything else counts as contacting the account.
     if (type !== 'note') await accountModel.recordContact(accountId, saved.occurred_at, conn);
 
-    // Put the follow-up where it belongs.
-    if (openDeal) {
-      const dealFields = { next_follow_up_at: nextFollowUp };
-      if (type === 'call' && !openDeal.first_call_at) dealFields.first_call_at = saved.occurred_at.slice(0, 10);
-      await dealModel.update(openDeal.id, dealFields, conn);
+    // 3. Deal stage changes
+    if (openDeal && loseReason) {
+      await dealModel.setStage(openDeal.id, { stage: 'lost', lostReason: loseReason }, conn);
+      await dealModel.addStageHistory({ dealId: openDeal.id, fromStage: openDeal.stage, toStage: 'lost', changedBy: req.user.id }, conn);
+      effects.deal_lost = true;
+    } else if (openDeal && dealStage && dealStage !== openDeal.stage) {
+      await dealModel.setStage(openDeal.id, { stage: dealStage }, conn);
+      await dealModel.addStageHistory({ dealId: openDeal.id, fromStage: openDeal.stage, toStage: dealStage, changedBy: req.user.id }, conn);
+      effects.deal_stage = dealStage;
+    }
+
+    // 4. Put the follow-up (date + what to do) where it belongs:
+    //    the new deal, else the open deal (unless it was just lost), else the account.
+    const followUp = { next_follow_up_at: nextFollowUp, next_step: nextFollowUp ? nextStep : null };
+    const followUpDealId = newDeal ? dealId : openDeal && !loseReason ? openDeal.id : null;
+    if (followUpDealId) {
+      const dealFields = { ...followUp };
+      if (openDeal && type === 'call' && !openDeal.first_call_at) dealFields.first_call_at = saved.occurred_at.slice(0, 10);
+      await dealModel.update(followUpDealId, dealFields, conn);
     } else {
-      await accountModel.update(accountId, { next_follow_up_at: nextFollowUp }, conn);
+      await accountModel.update(accountId, followUp, conn);
     }
 
-    // Positive outcome on a prospect -> it's a lead now.
-    if (account.lifecycle_stage === 'prospect' && PROMOTE_TO_LEAD_OUTCOMES.includes(record.outcome)) {
-      await accountModel.changeStage({ account, toStage: 'lead', changedBy: req.user.id }, conn);
+    // 5. Positive outcome on a prospect -> it's a lead now.
+    if (stage === 'prospect' && PROMOTE_TO_LEAD_OUTCOMES.includes(record.outcome)) {
+      await moveAccount('lead');
+      effects.became_lead = true;
     }
 
-    await auditModel.log({ actorId: req.user.id, entity: 'activity', entityId: newId, action: 'create', after: record }, conn);
+    // 6. Not interested -> disqualified.
+    if (disqualify && ['prospect', 'lead'].includes(stage)) {
+      await moveAccount('disqualified');
+      effects.disqualified = true;
+    }
+
+    await auditModel.log(
+      { actorId: req.user.id, entity: 'activity', entityId: newId, action: 'create', after: { ...record, effects } },
+      conn
+    );
     return newId;
   });
 
-  res.status(201).json(await activityModel.findById(id));
+  res.status(201).json({ ...(await activityModel.findById(id)), effects });
 }
 
 /** The author can correct their own activity on the same day; admins can edit any. */

@@ -28,7 +28,7 @@ export default function ActivityList({ activities, showAccount = false, emptyTex
               <div className="activity-notes">{a.notes}</div>
               <div className="muted small">
                 {formatDateTime(a.occurred_at)} · {a.user_name}
-                {a.next_follow_up_at && ` · next follow-up ${formatDate(a.next_follow_up_at)}`}
+                {a.next_follow_up_at && ` · next: ${a.next_step || 'follow up'} on ${formatDate(a.next_follow_up_at)}`}
               </div>
             </div>
           </li>
