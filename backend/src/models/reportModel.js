@@ -241,7 +241,21 @@ async function activityByUser({ from, to, userId }) {
   return rows;
 }
 
+/** Admin review queue: recent "not interested" decisions and calls nobody has reviewed. */
+async function reviewQueue({ days = 7 } = {}) {
+  const [[row]] = await pool.query(
+    `SELECT
+       (SELECT COUNT(*) FROM accounts WHERE deleted_at IS NULL AND lifecycle_stage = 'disqualified'
+          AND disqualified_at >= NOW() - INTERVAL ? DAY) AS not_interested,
+       (SELECT COUNT(*) FROM activities WHERE deleted_at IS NULL AND type = 'call'
+          AND review_status IS NULL AND occurred_at >= NOW() - INTERVAL ? DAY) AS unreviewed_calls`,
+    [days, days]
+  );
+  return { days, ...row };
+}
+
 module.exports = {
+  reviewQueue,
   activityTotals,
   activityByUser,
   revenueByType,

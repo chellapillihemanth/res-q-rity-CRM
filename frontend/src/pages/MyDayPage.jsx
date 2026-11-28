@@ -83,7 +83,7 @@ export default function MyDayPage() {
                     <td className="muted small">added {formatDate(a.created_at)}</td>
                     <td className="row-actions">
                       {a.contact_phone ? (
-                        <CallButton phone={a.contact_phone} onCall={() => setLogFor({ accountId: a.id, contactId: a.contact_id })} />
+                        <CallButton phone={a.contact_phone} onCall={() => setLogFor({ accountId: a.id, contactId: a.contact_id, live: true })} />
                       ) : (
                         <button className="btn btn-sm" onClick={() => setLogFor({ accountId: a.id })}>
                           Log call
@@ -131,11 +131,12 @@ export default function MyDayPage() {
       </div>
 
       {logFor && (
-        <Modal title="Call result" onClose={() => setLogFor(null)} wide>
+        <Modal title={logFor.live ? 'Call' : 'Call result'} onClose={() => setLogFor(null)} xl={logFor.live} wide={!logFor.live}>
           <CallResultForm
             accountId={logFor.accountId}
             dealId={logFor.dealId}
             contactId={logFor.contactId}
+            live={logFor.live}
             onSaved={() => {
               setLogFor(null);
               reload();
@@ -197,7 +198,7 @@ function FollowUpTable({ rows, today, showOwner, onLog }) {
             {showOwner && <td>{f.owner_name}</td>}
             <td className="row-actions">
               {f.contact_phone && (
-                <CallButton phone={f.contact_phone} onCall={() => onLog({ accountId: f.account_id, dealId: f.deal_id, contactId: f.contact_id })} />
+                <CallButton phone={f.contact_phone} onCall={() => onLog({ accountId: f.account_id, dealId: f.deal_id, contactId: f.contact_id, live: true })} />
               )}
               <button className="btn btn-sm" onClick={() => onLog({ accountId: f.account_id, dealId: f.deal_id, contactId: f.contact_id })}>
                 Log result

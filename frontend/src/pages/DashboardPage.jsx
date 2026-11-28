@@ -77,6 +77,21 @@ export default function DashboardPage() {
 
       {data && (
         <>
+          {data.review && (data.review.not_interested > 0 || data.review.unreviewed_calls > 0) && (
+            <div className="review-strip">
+              <strong>To review (last {data.review.days} days):</strong>
+              {data.review.not_interested > 0 && (
+                <Link to="/prospects?tab=not_interested">
+                  {data.review.not_interested} prospect{data.review.not_interested === 1 ? '' : 's'} marked not interested →
+                </Link>
+              )}
+              {data.review.unreviewed_calls > 0 && (
+                <Link to="/calls?review=unreviewed">
+                  {data.review.unreviewed_calls} call{data.review.unreviewed_calls === 1 ? '' : 's'} not reviewed →
+                </Link>
+              )}
+            </div>
+          )}
           <div className="stats">
             <Stat
               label="Revenue booked"

@@ -4,6 +4,7 @@ import { ProtectedRoute, AdminRoute } from './components/ProtectedRoute.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import MyDayPage from './pages/MyDayPage.jsx';
+import CallsPage from './pages/CallsPage.jsx';
 import AccountsPage from './pages/AccountsPage.jsx';
 import AccountDetailPage from './pages/AccountDetailPage.jsx';
 import PipelinePage from './pages/PipelinePage.jsx';
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="customers" element={<AccountsPage key="customer" stage="customer" />} />
         <Route path="accounts/:id" element={<AccountDetailPage />} />
         <Route path="pipeline" element={<PipelinePage />} />
+        <Route path="calls" element={<CallsPage />} />
         <Route path="renewals" element={<RenewalsPage />} />
         <Route path="oems" element={<OemsPage />} />
         <Route path="import" element={<ImportPage />} />

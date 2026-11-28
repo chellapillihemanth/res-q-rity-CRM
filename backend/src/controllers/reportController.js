@@ -41,6 +41,7 @@ async function dashboard(req, res) {
       reportModel.accountsByStage(args),
       reportModel.activityTotals(args),
     ]);
+  const review = isAdmin(req.user) ? await reportModel.reviewQueue({ days: 7 }) : null;
 
   // Revenue split
   const revenue = { total: 0, new: 0, renewal: 0, upsell: 0, deals: 0 };
@@ -88,6 +89,7 @@ async function dashboard(req, res) {
     follow_ups: followUps,
     accounts_by_stage: accountsByStage,
     activity,
+    review,
   });
 }
 

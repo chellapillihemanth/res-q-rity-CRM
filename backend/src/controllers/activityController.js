@@ -23,7 +23,8 @@ const contactModel = require('../models/contactModel');
 const dealModel = require('../models/dealModel');
 const auditModel = require('../models/auditModel');
 const { isAdmin, assertCanEdit } = require('../middlewares/auth');
-const { requireFields, requireOneOf, toId, toRupees, isDateString, todayIST } = require('../utils/helpers');
+const { pick, requireFields, requireOneOf, toId, toRupees, isDateString, todayIST } = require('../utils/helpers');
+const { QUAL_FIELDS, cleanQualification, qualificationScore } = require('../utils/qualification');
 const AppError = require('../utils/AppError');
 
 /** 'YYYY-MM-DDTHH:MM' (from <input type="datetime-local">) -> 'YYYY-MM-DD HH:MM:00' */
@@ -56,16 +57,52 @@ function validateCommon(body, type) {
 }
 
 async function list(req, res) {
+  const accountId = req.query.account_id ? toId(req.query.account_id) : null;
+  let userId = req.query.user_id === 'me' ? req.user.id : req.query.user_id ? toId(req.query.user_id) : null;
+  // Salespeople see the whole history of an account, but in the call log only their own calls.
+  if (!isAdmin(req.user) && !accountId) userId = req.user.id;
+
+  requireOneOf(req.query.outcome || undefined, ACTIVITY_OUTCOMES, 'outcome');
   const rows = await activityModel.list({
-    accountId: req.query.account_id ? toId(req.query.account_id) : null,
+    accountId,
     dealId: req.query.deal_id ? toId(req.query.deal_id) : null,
-    userId: req.query.user_id === 'me' ? req.user.id : req.query.user_id ? toId(req.query.user_id) : null,
+    userId,
     type: req.query.type,
+    outcome: req.query.outcome || null,
+    review: req.query.review || null,
     from: isDateString(req.query.from) ? req.query.from : null,
     to: isDateString(req.query.to) ? req.query.to : null,
     limit: Math.min(500, parseInt(req.query.limit, 10) || 100),
   });
   res.json(rows);
+}
+
+/** One activity with everything: notes, recording, transcript, AI summary, review. */
+async function getOne(req, res) {
+  const activity = await activityModel.findById(toId(req.params.id), undefined, { withTranscript: true });
+  if (!activity) throw new AppError(404, 'Activity not found');
+  res.json(activity);
+}
+
+/** Admin: mark a call as good / needs coaching, with a comment the salesperson sees. */
+async function review(req, res) {
+  const id = toId(req.params.id);
+  const before = await activityModel.findById(id);
+  if (!before) throw new AppError(404, 'Activity not found');
+  const status = req.body.status || null;
+  requireOneOf(status || undefined, ['good', 'needs_coaching'], 'status');
+  const comment = req.body.comment ? String(req.body.comment).trim().slice(0, 2000) : null;
+
+  await activityModel.setReview(id, { status, comment, reviewerId: req.user.id });
+  await auditModel.log({
+    actorId: req.user.id,
+    entity: 'activity',
+    entityId: id,
+    action: 'review',
+    before: { review_status: before.review_status, review_comment: before.review_comment },
+    after: { review_status: status, review_comment: comment },
+  });
+  res.json(await activityModel.findById(id));
 }
 
 async function create(req, res) {
@@ -139,16 +176,20 @@ async function create(req, res) {
   if ((dealStage || loseReason) && !openDeal) throw new AppError(400, 'Pick an open deal to update');
   if (openDeal && (dealStage || loseReason)) assertCanEdit(req.user, openDeal, 'deal');
 
-  // Not interested -> remove from the prospect list.
+  // Not interested -> moved to the "Not interested" list (kept, with reason, reviewable).
   const disqualify = req.body.disqualify === true;
+  const disqualifyReason = req.body.disqualify_reason ? String(req.body.disqualify_reason).trim().slice(0, 255) : null;
+
+  // Qualification answers captured during the call.
+  const qualification = req.body.qualification ? cleanQualification(req.body.qualification) : null;
 
   const effects = { became_lead: false, deal_created_id: null, deal_stage: null, deal_lost: false, disqualified: false };
 
   const id = await withTransaction(async (conn) => {
     let stage = account.lifecycle_stage;
-    const moveAccount = async (toStage) => {
+    const moveAccount = async (toStage, reason = null) => {
       if (stage === toStage) return;
-      await accountModel.changeStage({ account: { ...account, lifecycle_stage: stage }, toStage, changedBy: req.user.id }, conn);
+      await accountModel.changeStage({ account: { ...account, lifecycle_stage: stage }, toStage, changedBy: req.user.id, reason }, conn);
       stage = toStage;
     };
 
@@ -195,6 +236,13 @@ async function create(req, res) {
 
     // Notes are internal; everything else counts as contacting the account.
     if (type !== 'note') await accountModel.recordContact(accountId, saved.occurred_at, conn);
+    if (type === 'call') await accountModel.update(accountId, { last_call_outcome: record.outcome }, conn);
+
+    // Qualification answers -> account (merged with what we already knew).
+    if (qualification && Object.keys(qualification).length) {
+      const merged = { ...pick(account, QUAL_FIELDS), ...qualification };
+      await accountModel.updateQualification(accountId, qualification, qualificationScore(merged), conn);
+    }
 
     // 3. Deal stage changes
     if (openDeal && loseReason) {
@@ -227,7 +275,7 @@ async function create(req, res) {
 
     // 6. Not interested -> disqualified.
     if (disqualify && ['prospect', 'lead'].includes(stage)) {
-      await moveAccount('disqualified');
+      await moveAccount('disqualified', disqualifyReason);
       effects.disqualified = true;
     }
 
@@ -287,4 +335,4 @@ async function remove(req, res) {
   res.json({ ok: true });
 }
 
-module.exports = { list, create, update, remove };
+module.exports = { list, getOne, review, create, update, remove };

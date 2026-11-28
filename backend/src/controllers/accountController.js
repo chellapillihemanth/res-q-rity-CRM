@@ -18,6 +18,9 @@ const {
   extractDomain,
 } = require('../utils/helpers');
 const AppError = require('../utils/AppError');
+const { QUAL_FIELDS, cleanQualification, qualificationScore } = require('../utils/qualification');
+
+const PROSPECT_VIEWS = ['new', 'trying', 'not_now', 'not_interested', 'converted'];
 
 /** Clean and validate the editable fields from a request body. */
 function cleanAccountInput(body) {
@@ -41,9 +44,12 @@ async function list(req, res) {
   const { page, limit, offset } = getPagination(req.query);
   requireOneOf(req.query.stage, LIFECYCLE_STAGES, 'stage');
 
+  requireOneOf(req.query.view, PROSPECT_VIEWS, 'view');
+
   const ownerId = req.query.owner_id === 'me' ? req.user.id : req.query.owner_id ? toId(req.query.owner_id) : null;
   const { rows, total } = await accountModel.list({
     stage: req.query.stage,
+    view: req.query.view,
     ownerId,
     search: req.query.search,
     source: req.query.source,
@@ -55,6 +61,28 @@ async function list(req, res) {
 
 async function stageCounts(req, res) {
   res.json(await accountModel.countByStage());
+}
+
+/** Counts for the Prospects page tabs (new / trying / not now / not interested / became lead). */
+async function prospectCounts(req, res) {
+  const ownerId = req.query.owner_id === 'me' ? req.user.id : req.query.owner_id ? toId(req.query.owner_id) : null;
+  res.json(await accountModel.prospectCounts({ ownerId }));
+}
+
+/** Save what we learned about the prospect (need, tools, users, decision maker, budget, timeline). */
+async function updateQualification(req, res) {
+  const id = toId(req.params.id);
+  const account = await accountModel.findById(id);
+  if (!account) throw new AppError(404, 'Account not found');
+  assertCanEdit(req.user, account, 'account');
+
+  const fields = cleanQualification(req.body);
+  const score = qualificationScore({ ...pick(account, QUAL_FIELDS), ...fields });
+  await withTransaction(async (conn) => {
+    await accountModel.updateQualification(id, fields, score, conn);
+    await auditModel.log({ actorId: req.user.id, entity: 'account', entityId: id, action: 'update', before: account, after: fields }, conn);
+  });
+  res.json(await accountModel.findById(id));
 }
 
 /** Full account page: account + contacts + deals + subscriptions + history. */
@@ -146,7 +174,10 @@ async function changeStage(req, res) {
   assertCanEdit(req.user, account, 'account');
 
   await withTransaction(async (conn) => {
-    const changed = await accountModel.changeStage({ account, toStage: req.body.stage, changedBy: req.user.id }, conn);
+    const changed = await accountModel.changeStage(
+      { account, toStage: req.body.stage, changedBy: req.user.id, reason: req.body.reason },
+      conn
+    );
     if (changed) {
       await auditModel.log(
         {
@@ -218,4 +249,15 @@ async function remove(req, res) {
   res.json({ ok: true });
 }
 
-module.exports = { list, stageCounts, getOne, create, update, changeStage, reassign, remove };
+module.exports = {
+  list,
+  stageCounts,
+  prospectCounts,
+  getOne,
+  create,
+  update,
+  updateQualification,
+  changeStage,
+  reassign,
+  remove,
+};

@@ -6,6 +6,7 @@ Internal CRM for prospects → leads → pipeline → revenue → renewals.
 |---|---|---|
 | 1 | ✅ done | Prospects/leads, Apollo import, pipeline, revenue dashboard, renewals |
 | 2a | ✅ done | Activity logging (calls/meetings/notes), My Day, 7 PM "no updates" email, admin daily report |
+| 2a+ | ✅ done | Call screen with script + lead qualification (6 questions, score), guided call result, Calls log with admin review, prospect status tabs (nothing deleted) |
 | 2b | next | Plivo click-to-call: automatic call logging + recordings |
 | 3 | planned | AI transcripts, summaries and intents (needs cost approval) |
 
@@ -74,6 +75,14 @@ A request flows: `routes/dealRoutes.js` → `controllers/dealController.changeSt
 - **My Day** shows overdue and today's follow-ups, never-contacted prospects, renewals in the next 30 days, and everything logged today.
 - **7 PM IST, Mon–Sat** (`DAILY_REPORT_CRON`): any salesperson with zero activities that day gets a reminder email (admins in copy), and admins get the daily per-person report. Each email is sent once per day.
 - The `calls` table is already in place for Plivo (Phase 2b): provider call ID, numbers, status, duration, recording and AI columns.
+
+## Calling flow & qualification
+
+1. **Call** button (prospect list, company page, My Day) → dials the number and opens the **call screen**: timer, contact, "last time" notes, a first-call script, the 6 **qualification** questions (need, current setup, size, decision maker, budget, timeline) and notes.
+2. **End call** → **Call result**: did you get through? → interested? → product → next step + date. A preview shows what will happen (becomes lead, deal created, next follow-up).
+3. **Prospects** has status tabs: *New – never called · Trying to reach · Spoke – not yet · Not interested · Became lead*. "Not interested" keeps the reason, who marked it and when; it can be reopened.
+4. **Calls** page: every call with result, notes, length, recording (after Plivo) and AI summary (Phase 3). Admin marks calls *Good call* / *Needs coaching* with feedback the salesperson sees.
+5. **Qualification score** (0–6) shows on leads and companies, so lead quality is visible, not just lead count.
 
 ## Permissions
 

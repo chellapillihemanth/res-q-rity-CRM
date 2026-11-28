@@ -4,22 +4,41 @@ const { buildSet } = require('../utils/helpers');
 
 const EDITABLE_FIELDS = ['type', 'direction', 'outcome', 'notes', 'duration_seconds', 'contact_id'];
 
-const SELECT_WITH_JOINS = `
+// Activities joined with who/what, plus the telephony record (recording, AI) when the call went through Plivo.
+const selectSql = (withTranscript = false) => `
   SELECT ac.*,
          u.name AS user_name,
+         ru.name AS reviewer_name,
          a.name AS account_name, a.lifecycle_stage AS account_stage,
-         c.name AS contact_name, c.phone AS contact_phone,
-         d.title AS deal_title
+         c.name AS contact_name, c.phone AS contact_phone, c.title AS contact_title,
+         d.title AS deal_title,
+         tc.id AS call_record_id, tc.status AS call_status, tc.recording_url, tc.recording_path,
+         tc.ai_status, tc.ai_summary${withTranscript ? ', tc.transcript' : ''}
   FROM activities ac
   JOIN accounts a ON a.id = ac.account_id
   LEFT JOIN users u ON u.id = ac.user_id
+  LEFT JOIN users ru ON ru.id = ac.reviewed_by
   LEFT JOIN contacts c ON c.id = ac.contact_id
-  LEFT JOIN deals d ON d.id = ac.deal_id`;
+  LEFT JOIN deals d ON d.id = ac.deal_id
+  LEFT JOIN calls tc ON tc.activity_id = ac.id`;
+const SELECT_WITH_JOINS = selectSql(false);
 
-/** Filters: accountId, dealId, userId, type, from/to ('YYYY-MM-DD', inclusive). Newest first. */
-async function list({ accountId, dealId, userId, type, from, to, limit = 100, offset = 0 }) {
+/**
+ * Filters: accountId, dealId, userId, type, outcome, from/to ('YYYY-MM-DD', inclusive),
+ * review: 'unreviewed' | 'good' | 'needs_coaching'. Newest first.
+ */
+async function list({ accountId, dealId, userId, type, outcome, review, from, to, limit = 100, offset = 0 }) {
   const where = ['ac.deleted_at IS NULL'];
   const params = [];
+  if (outcome) {
+    where.push('ac.outcome = ?');
+    params.push(outcome);
+  }
+  if (review === 'unreviewed') where.push('ac.review_status IS NULL');
+  if (review === 'good' || review === 'needs_coaching') {
+    where.push('ac.review_status = ?');
+    params.push(review);
+  }
   if (accountId) {
     where.push('ac.account_id = ?');
     params.push(accountId);
@@ -54,9 +73,18 @@ async function list({ accountId, dealId, userId, type, from, to, limit = 100, of
   return rows;
 }
 
-async function findById(id, db = pool) {
-  const [rows] = await db.query(`${SELECT_WITH_JOINS} WHERE ac.id = ? AND ac.deleted_at IS NULL`, [id]);
+async function findById(id, db = pool, { withTranscript = false } = {}) {
+  const [rows] = await db.query(`${selectSql(withTranscript)} WHERE ac.id = ? AND ac.deleted_at IS NULL`, [id]);
   return rows[0] || null;
+}
+
+async function setReview(id, { status, comment, reviewerId }) {
+  await pool.query(
+    `UPDATE activities SET review_status = ?, review_comment = ?, reviewed_by = ?,
+            reviewed_at = IF(? IS NULL, NULL, NOW())
+     WHERE id = ?`,
+    [status, comment, status ? reviewerId : null, status, id]
+  );
 }
 
 /** If occurred_at is not given, the database time (NOW, India time) is used. */
@@ -88,4 +116,4 @@ async function isInFuture(dateTime) {
   return Boolean(row.future);
 }
 
-module.exports = { EDITABLE_FIELDS, list, findById, create, update, softDelete, isInFuture };
+module.exports = { EDITABLE_FIELDS, list, findById, setReview, create, update, softDelete, isInFuture };

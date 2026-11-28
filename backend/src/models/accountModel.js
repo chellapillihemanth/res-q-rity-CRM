@@ -15,10 +15,24 @@ const EDITABLE_FIELDS = [
   'notes',
 ];
 
-function buildFilters({ stage, ownerId, search, source }) {
+// Prospect status tabs. A prospect is always in exactly one of the first three.
+const NOT_REACHED_OUTCOMES = "('no_answer','busy','left_message','wrong_number')";
+const VIEWS = {
+  new: "a.lifecycle_stage = 'prospect' AND a.last_activity_at IS NULL",
+  trying: `a.lifecycle_stage = 'prospect' AND a.last_activity_at IS NOT NULL
+           AND (a.last_call_outcome IS NULL OR a.last_call_outcome IN ${NOT_REACHED_OUTCOMES})`,
+  not_now: `a.lifecycle_stage = 'prospect' AND a.last_activity_at IS NOT NULL
+            AND a.last_call_outcome IS NOT NULL AND a.last_call_outcome NOT IN ${NOT_REACHED_OUTCOMES}`,
+  not_interested: "a.lifecycle_stage = 'disqualified'",
+  converted: 'a.became_lead_at IS NOT NULL',
+};
+
+function buildFilters({ stage, view, ownerId, search, source }) {
   const where = ['a.deleted_at IS NULL'];
   const params = [];
-  if (stage) {
+  if (view && VIEWS[view]) {
+    where.push(`(${VIEWS[view]})`);
+  } else if (stage) {
     where.push('a.lifecycle_stage = ?');
     params.push(stage);
   }
@@ -38,11 +52,17 @@ function buildFilters({ stage, ownerId, search, source }) {
   return { whereSql: where.join(' AND '), params };
 }
 
-async function list({ stage, ownerId, search, source, limit, offset }) {
-  const { whereSql, params } = buildFilters({ stage, ownerId, search, source });
+async function list({ stage, view, ownerId, search, source, limit, offset }) {
+  const { whereSql, params } = buildFilters({ stage, view, ownerId, search, source });
+  const order = view === 'not_interested' ? 'a.disqualified_at DESC' : view === 'converted' ? 'a.became_lead_at DESC' : 'a.updated_at DESC';
 
   const [rows] = await pool.query(
-    `SELECT a.*, u.name AS owner_name,
+    `SELECT a.*, u.name AS owner_name, du.name AS disqualified_by_name,
+            pc.id AS contact_id, pc.name AS contact_name, pc.title AS contact_title, pc.phone AS contact_phone,
+            (SELECT COUNT(*) FROM activities ac WHERE ac.account_id = a.id AND ac.deleted_at IS NULL
+               AND ac.type = 'call') AS call_count,
+            (SELECT ac.id FROM activities ac WHERE ac.account_id = a.id AND ac.deleted_at IS NULL
+               AND ac.type = 'call' ORDER BY ac.occurred_at DESC, ac.id DESC LIMIT 1) AS last_call_id,
             (SELECT COUNT(*) FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL) AS contact_count,
             (SELECT COUNT(*) FROM deals d WHERE d.account_id = a.id AND d.deleted_at IS NULL
                AND d.stage NOT IN ('won','lost')) AS open_deal_count,
@@ -54,8 +74,13 @@ async function list({ stage, ownerId, search, source, limit, offset }) {
             ), '9999-12-31') AS next_due_at
      FROM accounts a
      LEFT JOIN users u ON u.id = a.owner_id
+     LEFT JOIN users du ON du.id = a.disqualified_by
+     -- main contact person: primary first, else the oldest
+     LEFT JOIN contacts pc ON pc.id = (
+       SELECT c.id FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+       ORDER BY c.is_primary DESC, c.id LIMIT 1)
      WHERE ${whereSql}
-     ORDER BY a.updated_at DESC
+     ORDER BY ${order}
      LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
@@ -68,6 +93,19 @@ async function list({ stage, ownerId, search, source, limit, offset }) {
   return { rows, total };
 }
 
+/** Counts for the prospect status tabs. */
+async function prospectCounts({ ownerId }) {
+  const owner = ownerId ? 'AND a.owner_id = ?' : '';
+  const [[row]] = await pool.query(
+    `SELECT ${Object.entries(VIEWS)
+      .map(([key, cond]) => `COALESCE(SUM(${cond.replace(/\s+/g, ' ')}), 0) AS ${key}`)
+      .join(', ')}
+     FROM accounts a WHERE a.deleted_at IS NULL ${owner}`,
+    ownerId ? [ownerId] : []
+  );
+  return row;
+}
+
 async function countByStage() {
   const [rows] = await pool.query(
     `SELECT lifecycle_stage AS stage, COUNT(*) AS count
@@ -78,8 +116,10 @@ async function countByStage() {
 
 async function findById(id, db = pool) {
   const [rows] = await db.query(
-    `SELECT a.*, u.name AS owner_name
-     FROM accounts a LEFT JOIN users u ON u.id = a.owner_id
+    `SELECT a.*, u.name AS owner_name, du.name AS disqualified_by_name
+     FROM accounts a
+     LEFT JOIN users u ON u.id = a.owner_id
+     LEFT JOIN users du ON du.id = a.disqualified_by
      WHERE a.id = ? AND a.deleted_at IS NULL`,
     [id]
   );
@@ -142,7 +182,7 @@ async function getStageHistory(accountId) {
  * Moves an account to a new lifecycle stage and records history.
  * Sets became_lead_at the first time it reaches lead or customer.
  */
-async function changeStage({ account, toStage, changedBy }, db = pool) {
+async function changeStage({ account, toStage, changedBy, reason = null }, db = pool) {
   if (account.lifecycle_stage === toStage) return false;
   await db.query(
     `UPDATE accounts
@@ -151,6 +191,18 @@ async function changeStage({ account, toStage, changedBy }, db = pool) {
      WHERE id = ?`,
     [toStage, toStage, account.id]
   );
+  // Remember who marked it "not interested", when and why (cleared if it is reopened).
+  if (toStage === 'disqualified') {
+    await db.query(
+      'UPDATE accounts SET disqualified_reason = ?, disqualified_by = ?, disqualified_at = NOW() WHERE id = ?',
+      [reason ? String(reason).slice(0, 255) : null, changedBy, account.id]
+    );
+  } else if (account.lifecycle_stage === 'disqualified') {
+    await db.query(
+      'UPDATE accounts SET disqualified_reason = NULL, disqualified_by = NULL, disqualified_at = NULL WHERE id = ?',
+      [account.id]
+    );
+  }
   await addStageHistory(
     { accountId: account.id, fromStage: account.lifecycle_stage, toStage, changedBy },
     db
@@ -180,6 +232,12 @@ async function getOwnershipHistory(accountId) {
   return rows;
 }
 
+/** Save qualification answers (already cleaned) with the recalculated score. */
+async function updateQualification(id, fields, score, db = pool) {
+  const { clause, values } = buildSet({ ...fields, qual_score: score });
+  await db.query(`UPDATE accounts SET ${clause}, qual_updated_at = NOW() WHERE id = ?`, [...values, id]);
+}
+
 /** After a call/meeting/message: keep first_contacted_at and last_activity_at correct. */
 async function recordContact(accountId, occurredAt, db = pool) {
   await db.query(
@@ -199,6 +257,7 @@ async function listIdsByOwner(ownerId, db = pool) {
 module.exports = {
   EDITABLE_FIELDS,
   list,
+  prospectCounts,
   countByStage,
   findById,
   findByApolloId,
@@ -213,5 +272,6 @@ module.exports = {
   addOwnershipHistory,
   getOwnershipHistory,
   recordContact,
+  updateQualification,
   listIdsByOwner,
 };

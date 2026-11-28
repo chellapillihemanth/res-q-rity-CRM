@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, errorMessage } from '../../api/client.js';
 import { useFetch } from '../../hooks/useFetch.js';
 import { LifecycleBadge } from '../Badge.jsx';
+import QualificationFields, { qualificationFromAccount, qualificationScore } from '../QualificationFields.jsx';
 import {
   OPEN_STAGES,
   addDaysString,
@@ -74,6 +75,19 @@ const CHECK_BACK_DATES = [
   { label: 'In 6 months', days: 180 },
 ];
 
+// What to say on the call. First calls qualify; deal calls move the deal forward.
+const FIRST_CALL_SCRIPT = [
+  { title: 'Introduce', text: "Hi, this is {me} from Res-Q-Rity. We help companies like {company} with cybersecurity — security awareness training, endpoint protection and more, with partners like KnowBe4 and CrowdStrike." },
+  { title: 'Ask, then listen', text: 'How are you handling security today? Any phishing incidents or audit requirements coming up?' },
+  { title: 'Qualify', text: 'Fill the 6 boxes on the right as they answer: need, current setup, size, decision maker, budget, timeline.' },
+  { title: 'Agree the next step', text: 'If interested: book a demo or offer a quote. If not now: ask when to check back. Not the right person: ask who is.' },
+];
+const FOLLOW_UP_SCRIPT = [
+  { title: 'Recap', text: 'Remind them of the last conversation (see "Last time" on the left).' },
+  { title: 'Move it forward', text: 'Confirm interest, answer open questions, fill any gaps in the qualification.' },
+  { title: 'Agree the next step', text: 'Demo, proposal, decision date — always leave with a date.' },
+];
+
 const EMPTY = {
   reached: '',
   interest: '',
@@ -92,9 +106,32 @@ const EMPTY = {
   duration: '',
 };
 
-export default function CallResultForm({ accountId, contactId, dealId, onSaved, onCancel }) {
+export default function CallResultForm({ accountId, contactId, dealId, live = false, onSaved, onCancel }) {
   const { data } = useFetch(`/accounts/${accountId}`);
   const { data: products } = useFetch('/products');
+  const { data: me } = useFetch('/auth/me');
+
+  // live = opened from a Call button: show the "on call" screen first, then the result questions.
+  const [phase, setPhase] = useState(live ? 'talk' : 'result');
+  const [startedAt] = useState(() => Date.now());
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (phase !== 'talk') return undefined;
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [phase, startedAt]);
+
+  // Qualification answers (prefilled from the account once it loads).
+  const [qual, setQual] = useState(null);
+  const [qualInitial, setQualInitial] = useState(null);
+  const [showQual, setShowQual] = useState(!live);
+  useEffect(() => {
+    if (data?.account && qual === null) {
+      const q = qualificationFromAccount(data.account);
+      setQual(q);
+      setQualInitial(q);
+    }
+  }, [data, qual]);
 
   const [who, setWho] = useState({ contact_id: contactId ? String(contactId) : '', deal_id: dealId ? String(dealId) : '' });
   const [s, setS] = useState(EMPTY);
@@ -134,13 +171,34 @@ export default function CallResultForm({ accountId, contactId, dealId, onSaved, 
 
   const plan = buildPlan({ s, mode, account, deal, product });
 
+  // Qualification to send: only if something changed. A chosen product fills "need" if it's empty.
+  function qualificationPayload() {
+    if (!qual) return undefined;
+    const q = { ...qual };
+    if (!q.need && product) q.need = `${product.oem_name} ${product.name}`;
+    return JSON.stringify(q) === JSON.stringify(qualInitial) ? undefined : q;
+  }
+
+  function endCall() {
+    const minutes = Math.max(1, Math.ceil(elapsed / 60));
+    const talked = Boolean(s.notes.trim()) || (qual && JSON.stringify(qual) !== JSON.stringify(qualInitial));
+    set({ duration: String(minutes), reached: s.reached || (talked ? 'spoke' : '') });
+    setPhase('result');
+  }
+
   async function handleSave(e) {
     e.preventDefault();
     if (!plan.ready) return;
     setSaving(true);
     setError('');
     try {
-      const res = await api.post('/activities', { ...plan.payload, account_id: accountId, contact_id: who.contact_id || null, deal_id: deal ? deal.id : null });
+      const res = await api.post('/activities', {
+        ...plan.payload,
+        qualification: s.reached === 'spoke' ? qualificationPayload() : undefined,
+        account_id: accountId,
+        contact_id: who.contact_id || null,
+        deal_id: deal ? deal.id : null,
+      });
       onSaved?.(res.data);
     } catch (err) {
       setError(errorMessage(err));
@@ -148,8 +206,109 @@ export default function CallResultForm({ accountId, contactId, dealId, onSaved, 
     }
   }
 
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data || !qual) return <p className="muted">Loading…</p>;
 
+  /* ---------------- ON CALL screen ---------------- */
+  if (phase === 'talk') {
+    const script = mode === 'deal' ? FOLLOW_UP_SCRIPT : FIRST_CALL_SCRIPT;
+    const fill = (text) => text.replace('{me}', me?.user?.name || 'me').replace('{company}', account.name);
+    const mmss = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+    const score = qualificationScore(qual);
+    return (
+      <div className="on-call">
+        <div className="on-call-bar">
+          <div>
+            <span className="live-dot" aria-hidden="true" /> On call with <strong>{contact?.name || 'contact'}</strong> · {account.name}
+          </div>
+          <div className="on-call-timer" aria-label="Call duration">
+            {mmss}
+          </div>
+        </div>
+
+        <div className="on-call-grid">
+          <div className="on-call-left">
+            <div className="contact-card">
+              <select value={who.contact_id} onChange={(e) => setWho({ ...who, contact_id: e.target.value })} aria-label="Contact">
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {contact && (
+                <div className="small">
+                  {contact.title && <div className="muted">{contact.title}</div>}
+                  {contact.phone && <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>}
+                  {contact.email && <div className="muted">{contact.email}</div>}
+                </div>
+              )}
+              {openDeals.length > 0 && (
+                <select value={who.deal_id} onChange={(e) => changeDeal(e.target.value)} aria-label="About">
+                  <option value="">General / first conversation</option>
+                  {openDeals.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      Deal: {d.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="last-time">
+              <div className="label-sm">Last time</div>
+              {calls.length === 0 ? (
+                <p className="muted small">First call to this company.</p>
+              ) : (
+                <>
+                  <div className="small muted">
+                    {formatDateTime(calls[0].occurred_at)} · {outcomeInfo(calls[0].outcome).label} · {calls[0].user_name}
+                  </div>
+                  <p className="small last-time-notes">{calls[0].notes}</p>
+                </>
+              )}
+            </div>
+
+            <ol className="script">
+              {script.map((step) => (
+                <li key={step.title}>
+                  <strong>{step.title}</strong>
+                  <span>{fill(step.text)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="on-call-right">
+            <div className="label-sm">
+              Qualification <span className={`qual-pill qual-${score >= 5 ? 'high' : score >= 3 ? 'mid' : 'low'}`}>{score}/6</span>
+            </div>
+            <QualificationFields value={qual} onChange={setQual} products={products || []} />
+            <div className="label-sm">Notes</div>
+            <textarea
+              rows={5}
+              value={s.notes}
+              onChange={(e) => set({ notes: e.target.value })}
+              placeholder="Type while you talk: pain points, objections, names, anything useful."
+            />
+          </div>
+        </div>
+
+        <div className="form-actions">
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => { set({ reached: 'no_answer' }); setPhase('result'); }}>
+            They didn't answer
+          </button>
+          <button type="button" className="btn btn-danger" onClick={endCall}>
+            End call → result
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------------- RESULT screen ---------------- */
   return (
     <form className="call-flow" onSubmit={handleSave}>
       {/* Context */}
@@ -208,7 +367,7 @@ export default function CallResultForm({ accountId, contactId, dealId, onSaved, 
           <Choices
             options={[
               { value: 'find', label: 'Find the right contact' },
-              { value: 'drop', label: 'Remove from prospect list', tone: 'bad' },
+              { value: 'drop', label: 'No other contact – move to Not interested', tone: 'bad' },
             ]}
             value={s.wrong_action}
             onChange={(v) => set({ wrong_action: v, next_date: v === 'find' ? addDaysString(1) : '' })}
@@ -284,7 +443,7 @@ export default function CallResultForm({ accountId, contactId, dealId, onSaved, 
               {s.reason && s.reason !== 'Not the decision maker' && (
                 <label className="checkbox">
                   <input type="checkbox" checked={s.disqualify} onChange={(e) => set({ disqualify: e.target.checked, next_date: '' })} />
-                  Remove from prospect list (mark as Disqualified)
+                  Move to "Not interested" (kept on record, admin can review and reopen)
                 </label>
               )}
               {s.reason && s.reason !== 'Not the decision maker' && !s.disqualify && (
@@ -330,6 +489,22 @@ export default function CallResultForm({ accountId, contactId, dealId, onSaved, 
             </Question>
           )}
         </>
+      )}
+
+      {/* Qualification (prefilled; filled live on the call screen) */}
+      {s.reached === 'spoke' && (
+        <div className="question">
+          <button type="button" className="question-toggle" onClick={() => setShowQual(!showQual)} aria-expanded={showQual}>
+            <span className="question-title">
+              What did you learn?{' '}
+              <span className={`qual-pill qual-${qualificationScore(qual) >= 5 ? 'high' : qualificationScore(qual) >= 3 ? 'mid' : 'low'}`}>
+                {qualificationScore(qual)}/6 qualified
+              </span>
+            </span>
+            <span className="muted small">{showQual ? 'Hide' : 'Show'}</span>
+          </button>
+          {showQual && <QualificationFields value={qual} onChange={setQual} products={products || []} />}
+        </div>
       )}
 
       {/* Notes */}
@@ -493,7 +668,8 @@ function buildPlan({ s, mode, account, deal, product }) {
     } else if (s.wrong_action === 'drop') {
       noFollow();
       p.disqualify = true;
-      effects.push({ text: `${name} is marked Disqualified and leaves the prospect list`, tone: 'bad' });
+      p.disqualify_reason = 'Wrong number, no other contact';
+      effects.push({ text: `${name} moves to the "Not interested" tab (kept — the admin can review it)`, tone: 'bad' });
       ready = true;
     }
   }
@@ -531,7 +707,8 @@ function buildPlan({ s, mode, account, deal, product }) {
       } else if (s.reason && s.disqualify) {
         noFollow();
         p.disqualify = true;
-        effects.push({ text: `${name} is marked Disqualified and leaves the prospect list`, tone: 'bad' });
+        p.disqualify_reason = s.reason;
+        effects.push({ text: `${name} moves to the "Not interested" tab (kept, with your reason — the admin can review it)`, tone: 'bad' });
         ready = true;
       } else if (s.reason) {
         follow(s.next_date, 'Check back');

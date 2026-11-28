@@ -1,45 +1,75 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useFetch } from '../hooks/useFetch.js';
 import Modal from '../components/Modal.jsx';
 import OwnerSelect from '../components/OwnerSelect.jsx';
+import CallButton from '../components/CallButton.jsx';
+import CallDetail from '../components/CallDetail.jsx';
+import { LifecycleBadge } from '../components/Badge.jsx';
 import AccountForm from '../components/forms/AccountForm.jsx';
-import { formatDate, followUpState } from '../utils/format.js';
+import CallResultForm from '../components/forms/CallResultForm.jsx';
+import { PROSPECT_TABS, formatDate, followUpState, outcomeInfo } from '../utils/format.js';
 
 const TITLES = {
-  prospect: { title: 'Prospects', add: 'Add prospect', empty: 'No prospects yet. Add one or import from Apollo.' },
-  lead: { title: 'Leads', add: 'Add lead', empty: 'No leads yet. Promote a prospect once they engage.' },
-  customer: { title: 'Customers', add: null, empty: 'No customers yet. Accounts become customers when a deal is won.' },
+  prospect: { title: 'Prospects', add: 'Add prospect', sub: 'Companies to call. Every prospect is in exactly one tab — nothing is ever deleted.' },
+  lead: { title: 'Leads', add: 'Add lead', sub: 'Companies that showed interest. Qualify them and open deals.' },
+  customer: { title: 'Customers', add: null, sub: 'Companies that have bought from us.' },
 };
 
-/** One page for prospects, leads and customers - `stage` decides which. */
+const EMPTY = {
+  new: 'No new prospects. Import from Apollo or add one.',
+  trying: 'Nobody waiting for a call back.',
+  not_now: 'No prospects in "spoke – not yet".',
+  not_interested: 'Nobody has been marked not interested.',
+  converted: 'No prospects have become leads yet.',
+  lead: 'No leads yet. They appear when a prospect is interested.',
+  customer: 'No customers yet. Accounts become customers when a deal is won.',
+};
+
+/** Prospects (with status tabs), Leads and Customers. */
 export default function AccountsPage({ stage }) {
   const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const copy = TITLES[stage];
+  const isProspects = stage === 'prospect';
+  const tab = isProspects ? params.get('tab') || 'new' : null;
 
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [ownerId, setOwnerId] = useState('');
   const [page, setPage] = useState(1);
   const [showAdd, setShowAdd] = useState(false);
+  const [callFor, setCallFor] = useState(null); // { accountId, contactId, live }
+  const [openCallId, setOpenCallId] = useState(null);
 
-  const params = new URLSearchParams({ stage, page: String(page), limit: '50' });
-  if (query) params.set('search', query);
-  if (ownerId) params.set('owner_id', ownerId);
-  const { data, loading, error, reload } = useFetch(`/accounts?${params}`);
-  const { data: counts, reload: reloadCounts } = useFetch('/accounts/stage-counts');
+  const q = new URLSearchParams({ page: String(page), limit: '50' });
+  if (isProspects) q.set('view', tab);
+  else q.set('stage', stage);
+  if (query) q.set('search', query);
+  if (ownerId) q.set('owner_id', ownerId);
+  const { data, loading, error, reload } = useFetch(`/accounts?${q}`);
+  const { data: counts, reload: reloadCounts } = useFetch(isProspects ? `/accounts/prospect-counts${ownerId ? `?owner_id=${ownerId}` : ''}` : null);
 
-  const countFor = (s) => counts?.find((c) => c.stage === s)?.count || 0;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
+  const canEdit = (a) => isAdmin || a.owner_id === user.id;
+  const refresh = () => {
+    reload();
+    reloadCounts();
+  };
 
-  async function changeStage(account, toStage) {
+  function switchTab(key) {
+    setPage(1);
+    setParams({ tab: key });
+  }
+
+  async function reopen(a) {
+    if (!window.confirm(`Move ${a.name} back to prospects so it can be called again?`)) return;
     try {
-      await api.patch(`/accounts/${account.id}/stage`, { stage: toStage });
-      reload();
-      reloadCounts();
+      await api.patch(`/accounts/${a.id}/stage`, { stage: 'prospect' });
+      refresh();
     } catch (err) {
       alert(errorMessage(err));
     }
@@ -51,16 +81,15 @@ export default function AccountsPage({ stage }) {
     navigate(`/accounts/${res.data.id}`);
   }
 
-  const canEdit = (a) => isAdmin || a.owner_id === user.id;
+  const view = isProspects ? tab : stage;
+  const columns = COLUMNS[view];
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <h1>{copy.title}</h1>
-          <p className="muted">
-            {countFor('prospect')} prospects · {countFor('lead')} leads · {countFor('customer')} customers
-          </p>
+          <p className="muted">{copy.sub}</p>
         </div>
         {copy.add && (
           <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
@@ -68,6 +97,17 @@ export default function AccountsPage({ stage }) {
           </button>
         )}
       </div>
+
+      {isProspects && (
+        <div className="status-tabs" role="tablist">
+          {PROSPECT_TABS.map((t) => (
+            <button key={t.key} role="tab" aria-selected={tab === t.key} className={`status-tab ${tab === t.key ? 'active' : ''} status-tab-${t.key}`} onClick={() => switchTab(t.key)}>
+              <span className="status-tab-count">{counts ? counts[t.key] : '·'}</span>
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <form
         className="filters"
@@ -96,62 +136,61 @@ export default function AccountsPage({ stage }) {
         <table className="table table-hover">
           <thead>
             <tr>
-              <th>Company</th>
-              <th>Industry</th>
-              <th>City</th>
-              <th>Owner</th>
-              <th className="num">Open deals</th>
-              <th>Last contact</th>
-              <th>Next follow-up</th>
-              <th>Added</th>
+              {columns.map((c) => (
+                <th key={c.key} className={c.num ? 'num' : ''}>
+                  {c.label}
+                </th>
+              ))}
               <th></th>
             </tr>
           </thead>
           <tbody>
             {loading && !data && (
               <tr>
-                <td colSpan={9} className="muted">
+                <td colSpan={columns.length + 1} className="muted">
                   Loading…
                 </td>
               </tr>
             )}
             {data?.data.length === 0 && (
               <tr>
-                <td colSpan={9} className="muted empty">
-                  {query ? 'No matches.' : copy.empty}
+                <td colSpan={columns.length + 1} className="muted empty">
+                  {query ? 'No matches.' : EMPTY[view]}
                 </td>
               </tr>
             )}
             {data?.data.map((a) => (
               <tr key={a.id} onClick={() => navigate(`/accounts/${a.id}`)}>
-                <td>
-                  <Link to={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()}>
-                    {a.name}
-                  </Link>
-                  {a.domain && <div className="muted small">{a.domain}</div>}
-                </td>
-                <td>{a.industry || '—'}</td>
-                <td>{a.city || '—'}</td>
-                <td>{a.owner_name || '—'}</td>
-                <td className="num">{a.open_deal_count}</td>
-                <td className={a.last_activity_at ? '' : 'muted'}>{a.last_activity_at ? formatDate(a.last_activity_at) : 'Never'}</td>
-                <td className={`followup-${followUpState(a.next_due_at)}`}>{formatDate(a.next_due_at)}</td>
-                <td>{formatDate(a.created_at)}</td>
+                {columns.map((c) => (
+                  <td key={c.key} className={typeof c.className === 'function' ? c.className(a) : c.className || (c.num ? 'num' : '')}>
+                    {c.render(a)}
+                  </td>
+                ))}
                 <td className="row-actions" onClick={(e) => e.stopPropagation()}>
-                  {canEdit(a) && stage === 'prospect' && (
+                  {view === 'not_interested' ? (
                     <>
-                      <button className="btn btn-sm" onClick={() => changeStage(a, 'lead')}>
-                        Make lead
-                      </button>
-                      <button className="btn btn-sm btn-ghost" onClick={() => changeStage(a, 'disqualified')}>
-                        Disqualify
-                      </button>
+                      {a.last_call_id && (
+                        <button className="btn btn-sm btn-ghost" onClick={() => setOpenCallId(a.last_call_id)}>
+                          View call
+                        </button>
+                      )}
+                      {canEdit(a) && (
+                        <button className="btn btn-sm" onClick={() => reopen(a)}>
+                          Reopen
+                        </button>
+                      )}
                     </>
-                  )}
-                  {canEdit(a) && stage === 'lead' && (
-                    <button className="btn btn-sm btn-ghost" onClick={() => changeStage(a, 'disqualified')}>
-                      Disqualify
-                    </button>
+                  ) : (
+                    canEdit(a) &&
+                    view !== 'converted' &&
+                    view !== 'customer' &&
+                    (a.contact_phone ? (
+                      <CallButton phone={a.contact_phone} onCall={() => setCallFor({ accountId: a.id, contactId: a.contact_id, live: true })} />
+                    ) : (
+                      <Link to={`/accounts/${a.id}`} className="btn btn-sm btn-ghost">
+                        Add contact
+                      </Link>
+                    ))
                   )}
                 </td>
               </tr>
@@ -179,6 +218,118 @@ export default function AccountsPage({ stage }) {
           <AccountForm isNew defaultStage={stage === 'lead' ? 'lead' : 'prospect'} onSubmit={createAccount} onCancel={() => setShowAdd(false)} />
         </Modal>
       )}
+      {callFor && (
+        <Modal title="Call" onClose={() => setCallFor(null)} xl>
+          <CallResultForm
+            accountId={callFor.accountId}
+            contactId={callFor.contactId}
+            live={callFor.live}
+            onSaved={() => {
+              setCallFor(null);
+              refresh();
+            }}
+            onCancel={() => setCallFor(null)}
+          />
+        </Modal>
+      )}
+      {openCallId && (
+        <Modal title="Call" onClose={() => setOpenCallId(null)} wide>
+          <CallDetail activityId={openCallId} />
+        </Modal>
+      )}
     </div>
   );
 }
+
+/* ---------- Column sets per tab ---------- */
+
+const company = {
+  key: 'company',
+  label: 'Company',
+  render: (a) => (
+    <>
+      <Link to={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()}>
+        {a.name}
+      </Link>
+      <div className="muted small">{[a.industry, a.city].filter(Boolean).join(' · ') || a.domain || ''}</div>
+    </>
+  ),
+};
+const contact = {
+  key: 'contact',
+  label: 'Contact',
+  render: (a) =>
+    a.contact_name ? (
+      <>
+        {a.contact_name}
+        <div className="muted small">{[a.contact_title, a.contact_phone].filter(Boolean).join(' · ')}</div>
+      </>
+    ) : (
+      <span className="muted">No contact yet</span>
+    ),
+};
+const owner = { key: 'owner', label: 'Owner', render: (a) => a.owner_name || '—' };
+const added = { key: 'added', label: 'Added', render: (a) => formatDate(a.created_at) };
+const attempts = { key: 'attempts', label: 'Calls', num: true, render: (a) => a.call_count };
+const lastResult = {
+  key: 'last',
+  label: 'Last result',
+  render: (a) => {
+    if (!a.last_call_outcome) return <span className="muted">—</span>;
+    const o = outcomeInfo(a.last_call_outcome);
+    return (
+      <>
+        <span className={`badge badge-tone-${o.tone}`}>{o.label}</span>
+        <div className="muted small">{formatDate(a.last_activity_at)}</div>
+      </>
+    );
+  },
+};
+const nextDue = (label) => ({
+  key: 'next',
+  label,
+  className: (a) => `followup-${followUpState(a.next_due_at)}`,
+  render: (a) => (
+    <>
+      {formatDate(a.next_due_at)}
+      {a.next_step && a.next_due_at && <div className="next-step">{a.next_step}</div>}
+    </>
+  ),
+});
+const lastContact = {
+  key: 'lastContact',
+  label: 'Last contact',
+  className: (a) => (a.last_activity_at ? '' : 'muted'),
+  render: (a) => (a.last_activity_at ? formatDate(a.last_activity_at) : 'Never'),
+};
+const qualScore = {
+  key: 'qual',
+  label: 'Qualified',
+  render: (a) => (
+    <span className={`qual-pill qual-${a.qual_score >= 5 ? 'high' : a.qual_score >= 3 ? 'mid' : 'low'}`} title="How many of the 6 qualification questions are answered">
+      {a.qual_score}/6
+    </span>
+  ),
+};
+
+const COLUMNS = {
+  new: [company, contact, owner, added],
+  trying: [company, contact, attempts, lastResult, nextDue('Try again'), owner],
+  not_now: [company, contact, lastResult, nextDue('Check back'), qualScore, owner],
+  not_interested: [
+    company,
+    { key: 'reason', label: 'Reason', render: (a) => a.disqualified_reason || <span className="muted">Not given</span> },
+    { key: 'by', label: 'Marked by', render: (a) => a.disqualified_by_name || '—' },
+    { key: 'when', label: 'When', render: (a) => formatDate(a.disqualified_at) },
+    attempts,
+  ],
+  converted: [
+    company,
+    { key: 'became', label: 'Became lead', render: (a) => formatDate(a.became_lead_at) },
+    { key: 'stage', label: 'Now', render: (a) => <LifecycleBadge stage={a.lifecycle_stage} /> },
+    qualScore,
+    owner,
+  ],
+  lead: [company, contact, qualScore, { key: 'deals', label: 'Open deals', num: true, render: (a) => a.open_deal_count }, lastContact, nextDue('Next follow-up'), owner],
+  customer: [company, contact, { key: 'deals', label: 'Open deals', num: true, render: (a) => a.open_deal_count }, lastContact, nextDue('Next follow-up'), owner],
+};

@@ -15,7 +15,7 @@ export const LIFECYCLE_STAGES = [
   { value: 'lead', label: 'Lead' },
   { value: 'customer', label: 'Customer' },
   { value: 'churned', label: 'Churned' },
-  { value: 'disqualified', label: 'Disqualified' },
+  { value: 'disqualified', label: 'Not interested' },
 ];
 
 export const DEAL_TYPES = [
@@ -47,6 +47,51 @@ export const OUTCOME_REQUIRED_TYPES = ['call', 'meeting'];
 
 export const activityTypeLabel = (v) => ACTIVITY_TYPES.find((x) => x.value === v)?.label || v;
 export const outcomeInfo = (v) => OUTCOMES.find((x) => x.value === v) || { label: v, tone: 'muted' };
+
+// Prospect status tabs (must match backend accountModel VIEWS)
+export const PROSPECT_TABS = [
+  { key: 'new', label: 'New – never called' },
+  { key: 'trying', label: 'Trying to reach' },
+  { key: 'not_now', label: 'Spoke – not yet' },
+  { key: 'not_interested', label: 'Not interested' },
+  { key: 'converted', label: 'Became lead' },
+];
+
+// Lead qualification: 6 things to learn on the first calls.
+export const QUAL_ITEMS = [
+  { key: 'qual_need', label: 'Need', hint: 'What they want' },
+  { key: 'qual_current_tools', label: 'Current setup', hint: 'Tools they use today' },
+  { key: 'qual_users', label: 'Size', hint: 'Users / employees' },
+  { key: 'qual_decision_maker', label: 'Decision maker', hint: 'Who signs off' },
+  { key: 'qual_budget', label: 'Budget' },
+  { key: 'qual_timeline', label: 'Timeline' },
+];
+export const TIMELINES = ['This month', 'This quarter', 'Next quarter', 'This year', 'No timeline'];
+
+/** Which of the 6 qualification items are known for an account. */
+export function qualificationChecklist(a) {
+  return [
+    { label: 'Need', value: a.qual_need },
+    { label: 'Current setup', value: a.qual_current_tools },
+    { label: 'Size', value: a.qual_users ? `${a.qual_users} users` : null },
+    {
+      label: 'Decision maker',
+      value:
+        a.qual_decision_maker === 'yes'
+          ? `Yes${a.qual_decision_maker_name ? ` – ${a.qual_decision_maker_name}` : ''}`
+          : a.qual_decision_maker_name
+          ? `No – ${a.qual_decision_maker_name} decides`
+          : null,
+    },
+    { label: 'Budget', value: a.qual_budget },
+    { label: 'Timeline', value: a.qual_timeline },
+  ];
+}
+
+export const REVIEW = {
+  good: { label: 'Good call', tone: 'good' },
+  needs_coaching: { label: 'Needs coaching', tone: 'bad' },
+};
 
 export const SOURCES = [
   { value: 'apollo', label: 'Apollo.io' },

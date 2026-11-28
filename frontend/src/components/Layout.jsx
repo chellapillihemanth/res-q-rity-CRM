@@ -7,6 +7,7 @@ const NAV = [
   { section: 'Sales' },
   { to: '/prospects', label: 'Prospects' },
   { to: '/leads', label: 'Leads' },
+  { to: '/calls', label: 'Calls' },
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/customers', label: 'Customers' },
   { to: '/renewals', label: 'Renewals' },
