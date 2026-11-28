@@ -1,0 +1,201 @@
+// SQL for accounts (companies). Prospects, leads and customers all live here.
+const { pool } = require('../config/db');
+const { buildSet } = require('../utils/helpers');
+
+const EDITABLE_FIELDS = [
+  'name',
+  'domain',
+  'website',
+  'industry',
+  'employee_count',
+  'city',
+  'linkedin_url',
+  'source',
+  'apollo_id',
+  'notes',
+];
+
+function buildFilters({ stage, ownerId, search, source }) {
+  const where = ['a.deleted_at IS NULL'];
+  const params = [];
+  if (stage) {
+    where.push('a.lifecycle_stage = ?');
+    params.push(stage);
+  }
+  if (ownerId) {
+    where.push('a.owner_id = ?');
+    params.push(ownerId);
+  }
+  if (source) {
+    where.push('a.source = ?');
+    params.push(source);
+  }
+  if (search) {
+    where.push('(a.name LIKE ? OR a.domain LIKE ? OR a.city LIKE ? OR a.industry LIKE ?)');
+    const like = `%${search}%`;
+    params.push(like, like, like, like);
+  }
+  return { whereSql: where.join(' AND '), params };
+}
+
+async function list({ stage, ownerId, search, source, limit, offset }) {
+  const { whereSql, params } = buildFilters({ stage, ownerId, search, source });
+
+  const [rows] = await pool.query(
+    `SELECT a.*, u.name AS owner_name,
+            (SELECT COUNT(*) FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL) AS contact_count,
+            (SELECT COUNT(*) FROM deals d WHERE d.account_id = a.id AND d.deleted_at IS NULL
+               AND d.stage NOT IN ('won','lost')) AS open_deal_count,
+            (SELECT MIN(d.next_follow_up_at) FROM deals d WHERE d.account_id = a.id AND d.deleted_at IS NULL
+               AND d.stage NOT IN ('won','lost')) AS next_follow_up_at
+     FROM accounts a
+     LEFT JOIN users u ON u.id = a.owner_id
+     WHERE ${whereSql}
+     ORDER BY a.updated_at DESC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset]
+  );
+
+  const [[{ total }]] = await pool.query(
+    `SELECT COUNT(*) AS total FROM accounts a WHERE ${whereSql}`,
+    params
+  );
+
+  return { rows, total };
+}
+
+async function countByStage() {
+  const [rows] = await pool.query(
+    `SELECT lifecycle_stage AS stage, COUNT(*) AS count
+     FROM accounts WHERE deleted_at IS NULL GROUP BY lifecycle_stage`
+  );
+  return rows;
+}
+
+async function findById(id, db = pool) {
+  const [rows] = await db.query(
+    `SELECT a.*, u.name AS owner_name
+     FROM accounts a LEFT JOIN users u ON u.id = a.owner_id
+     WHERE a.id = ? AND a.deleted_at IS NULL`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+/** Includes soft-deleted rows, so imports don't re-create something that was deleted on purpose. */
+async function findByApolloId(apolloId, db = pool) {
+  const [rows] = await db.query('SELECT * FROM accounts WHERE apollo_id = ?', [apolloId]);
+  return rows[0] || null;
+}
+
+async function findByDomain(domain, db = pool) {
+  const [rows] = await db.query('SELECT * FROM accounts WHERE domain = ? ORDER BY id LIMIT 1', [domain]);
+  return rows[0] || null;
+}
+
+async function findByName(name, db = pool) {
+  const [rows] = await db.query('SELECT * FROM accounts WHERE name = ? ORDER BY id LIMIT 1', [name]);
+  return rows[0] || null;
+}
+
+async function create(data, db = pool) {
+  const { clause, values } = buildSet(data);
+  const [result] = await db.query(`INSERT INTO accounts SET ${clause}`, values);
+  if (data.lifecycle_stage === 'lead' || data.lifecycle_stage === 'customer') {
+    await db.query('UPDATE accounts SET became_lead_at = NOW() WHERE id = ?', [result.insertId]);
+  }
+  return result.insertId;
+}
+
+async function update(id, fields, db = pool) {
+  if (Object.keys(fields).length === 0) return;
+  const { clause, values } = buildSet(fields);
+  await db.query(`UPDATE accounts SET ${clause} WHERE id = ?`, [...values, id]);
+}
+
+async function softDelete(id, db = pool) {
+  await db.query('UPDATE accounts SET deleted_at = NOW() WHERE id = ?', [id]);
+}
+
+async function addStageHistory({ accountId, fromStage, toStage, changedBy }, db = pool) {
+  await db.query(
+    'INSERT INTO account_stage_history (account_id, from_stage, to_stage, changed_by) VALUES (?, ?, ?, ?)',
+    [accountId, fromStage, toStage, changedBy]
+  );
+}
+
+async function getStageHistory(accountId) {
+  const [rows] = await pool.query(
+    `SELECT h.*, u.name AS changed_by_name
+     FROM account_stage_history h LEFT JOIN users u ON u.id = h.changed_by
+     WHERE h.account_id = ? ORDER BY h.id DESC`,
+    [accountId]
+  );
+  return rows;
+}
+
+/**
+ * Moves an account to a new lifecycle stage and records history.
+ * Sets became_lead_at the first time it reaches lead or customer.
+ */
+async function changeStage({ account, toStage, changedBy }, db = pool) {
+  if (account.lifecycle_stage === toStage) return false;
+  await db.query(
+    `UPDATE accounts
+     SET lifecycle_stage = ?,
+         became_lead_at = IF(became_lead_at IS NULL AND ? IN ('lead','customer'), NOW(), became_lead_at)
+     WHERE id = ?`,
+    [toStage, toStage, account.id]
+  );
+  await addStageHistory(
+    { accountId: account.id, fromStage: account.lifecycle_stage, toStage, changedBy },
+    db
+  );
+  return true;
+}
+
+async function addOwnershipHistory({ entityType, entityId, fromUserId, toUserId, reason, changedBy }, db = pool) {
+  await db.query(
+    `INSERT INTO ownership_history (entity_type, entity_id, from_user_id, to_user_id, reason, changed_by)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [entityType, entityId, fromUserId, toUserId, reason || null, changedBy]
+  );
+}
+
+async function getOwnershipHistory(accountId) {
+  const [rows] = await pool.query(
+    `SELECT h.*, f.name AS from_user_name, t.name AS to_user_name, c.name AS changed_by_name
+     FROM ownership_history h
+     LEFT JOIN users f ON f.id = h.from_user_id
+     LEFT JOIN users t ON t.id = h.to_user_id
+     LEFT JOIN users c ON c.id = h.changed_by
+     WHERE h.entity_type = 'account' AND h.entity_id = ?
+     ORDER BY h.id DESC`,
+    [accountId]
+  );
+  return rows;
+}
+
+async function listIdsByOwner(ownerId, db = pool) {
+  const [rows] = await db.query('SELECT id FROM accounts WHERE owner_id = ? AND deleted_at IS NULL', [ownerId]);
+  return rows.map((r) => r.id);
+}
+
+module.exports = {
+  EDITABLE_FIELDS,
+  list,
+  countByStage,
+  findById,
+  findByApolloId,
+  findByDomain,
+  findByName,
+  create,
+  update,
+  softDelete,
+  addStageHistory,
+  getStageHistory,
+  changeStage,
+  addOwnershipHistory,
+  getOwnershipHistory,
+  listIdsByOwner,
+};

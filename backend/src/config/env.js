@@ -1,0 +1,44 @@
+// Reads .env once and exposes typed config to the rest of the app.
+require('dotenv').config();
+
+const isProd = process.env.NODE_ENV === 'production';
+
+if (isProd && !process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET must be set in production');
+}
+
+const env = {
+  isProd,
+  port: Number(process.env.PORT) || 5000,
+  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+
+  db: {
+    host: process.env.DB_HOST || 'localhost',
+    port: Number(process.env.DB_PORT) || 3306,
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    database: process.env.DB_NAME || 'resqrity_crm',
+  },
+
+  jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-do-not-use-in-prod',
+  sessionHours: Number(process.env.SESSION_HOURS) || 12,
+
+  smtp: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: process.env.SMTP_SECURE === 'true',
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.MAIL_FROM || 'Res-Q-Rity CRM <crm@resqrity.local>',
+  },
+
+  renewalReminderDays: (process.env.RENEWAL_REMINDER_DAYS || '60,30,7')
+    .split(',')
+    .map((d) => Number(d.trim()))
+    .filter((d) => d > 0)
+    .sort((a, b) => b - a), // largest first, e.g. [60, 30, 7]
+
+  timezone: 'Asia/Kolkata',
+};
+
+module.exports = env;
