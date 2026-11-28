@@ -295,6 +295,8 @@ textarea { resize: vertical; }
 .badge-tone-info { background: var(--accent-soft); color: var(--accent); }
 .badge-tone-muted { background: var(--surface-2); color: var(--text-2); }
 .deal-card-actions { display: flex; gap: 6px; align-items: center; }
+.btn-call { display: inline-flex; align-items: center; gap: 5px; background: var(--good); border-color: var(--good); color: #fff; }
+.btn-call:hover { background: var(--good); filter: brightness(1.1); text-decoration: none; }
 .deal-card-actions .stage-select { flex: 1; min-width: 0; }
 
 /* ---------- Small screens ---------- */

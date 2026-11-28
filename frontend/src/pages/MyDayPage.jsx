@@ -5,6 +5,7 @@ import { useFetch } from '../hooks/useFetch.js';
 import Modal from '../components/Modal.jsx';
 import ActivityList from '../components/ActivityList.jsx';
 import ActivityForm from '../components/forms/ActivityForm.jsx';
+import CallButton from '../components/CallButton.jsx';
 import { LifecycleBadge } from '../components/Badge.jsx';
 import { formatDate, formatDateTime, formatDuration, formatINR, stageLabel } from '../utils/format.js';
 
@@ -81,9 +82,13 @@ export default function MyDayPage() {
                     </td>
                     <td className="muted small">added {formatDate(a.created_at)}</td>
                     <td className="row-actions">
-                      <button className="btn btn-sm" onClick={() => setLogFor({ accountId: a.id })}>
-                        Log call
-                      </button>
+                      {a.contact_phone ? (
+                        <CallButton phone={a.contact_phone} onCall={() => setLogFor({ accountId: a.id, contactId: a.contact_id })} />
+                      ) : (
+                        <button className="btn btn-sm" onClick={() => setLogFor({ accountId: a.id })}>
+                          Log call
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -130,6 +135,7 @@ export default function MyDayPage() {
           <ActivityForm
             accountId={logFor.accountId}
             dealId={logFor.dealId}
+            contactId={logFor.contactId}
             onSaved={() => {
               setLogFor(null);
               reload();

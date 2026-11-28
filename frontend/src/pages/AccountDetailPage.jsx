@@ -13,6 +13,7 @@ import DealForm from '../components/forms/DealForm.jsx';
 import SubscriptionForm from '../components/forms/SubscriptionForm.jsx';
 import ActivityForm from '../components/forms/ActivityForm.jsx';
 import ActivityList from '../components/ActivityList.jsx';
+import CallButton from '../components/CallButton.jsx';
 import {
   LIFECYCLE_STAGES,
   dealTypeLabel,
@@ -215,6 +216,7 @@ export default function AccountDetailPage() {
                     <td className="row-actions">
                       {canEdit && (
                         <>
+                          <CallButton phone={c.phone} onCall={() => setModal({ type: 'activity', contactId: c.id })} />
                           <button className="btn btn-sm btn-ghost" onClick={() => setModal({ type: 'contact', record: c })}>
                             Edit
                           </button>
@@ -406,6 +408,7 @@ export default function AccountDetailPage() {
           <ActivityForm
             accountId={id}
             dealId={modal.dealId}
+            contactId={modal.contactId}
             onSaved={() => {
               close();
               refresh();

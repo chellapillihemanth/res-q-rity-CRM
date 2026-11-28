@@ -53,6 +53,8 @@ async function neverContacted({ ownerId, limit = 25 }) {
 
   const [rows] = await pool.query(
     `SELECT a.id, a.name, a.lifecycle_stage, a.city, a.industry, a.created_at, a.owner_id, u.name AS owner_name,
+            (SELECT c.id FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_id,
             (SELECT c.name FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
              ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_name,
             (SELECT c.phone FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
