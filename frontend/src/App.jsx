@@ -3,6 +3,7 @@ import Layout from './components/Layout.jsx';
 import { ProtectedRoute, AdminRoute } from './components/ProtectedRoute.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import MyDayPage from './pages/MyDayPage.jsx';
 import AccountsPage from './pages/AccountsPage.jsx';
 import AccountDetailPage from './pages/AccountDetailPage.jsx';
 import PipelinePage from './pages/PipelinePage.jsx';
@@ -25,6 +26,7 @@ export default function App() {
         }
       >
         <Route index element={<DashboardPage />} />
+        <Route path="my-day" element={<MyDayPage />} />
         {/* Prospects / Leads / Customers are the same page with a different stage */}
         <Route path="prospects" element={<AccountsPage key="prospect" stage="prospect" />} />
         <Route path="leads" element={<AccountsPage key="lead" stage="lead" />} />

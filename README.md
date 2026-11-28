@@ -1,7 +1,13 @@
 # Res-Q-Rity Sales CRM (internal)
 
 Internal CRM for prospects → leads → pipeline → revenue → renewals.
-**Phase 1** (this code): lead coverage + revenue tracking. **Phase 2** (next): call/activity logging and daily-update reminders. **Phase 3**: AI call recording (needs cost approval first).
+
+| Phase | Status | What |
+|---|---|---|
+| 1 | ✅ done | Prospects/leads, Apollo import, pipeline, revenue dashboard, renewals |
+| 2a | ✅ done | Activity logging (calls/meetings/notes), My Day, 7 PM "no updates" email, admin daily report |
+| 2b | next | Plivo click-to-call: automatic call logging + recordings |
+| 3 | planned | AI transcripts, summaries and intents (needs cost approval) |
 
 ```
 backend/   Node.js + Express 5 + MySQL   (MVC: models / controllers / routes)
@@ -17,7 +23,7 @@ Prerequisites: Node 18+, MySQL 8.
 cd backend
 cp .env.example .env        # then set DB_PASSWORD and JWT_SECRET
 npm install
-npm run db:migrate          # creates database + tables (safe to re-run)
+npm run db:migrate          # creates database + tables + applies new migrations (safe to re-run)
 npm run db:seed             # creates the first admin + KnowBe4/CrowdStrike products
 npm run dev                 # API on http://localhost:5000
 
@@ -39,7 +45,7 @@ Log in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`, then go to *
 | `src/middlewares/` | Login check (`requireAuth`), role check (`requireAdmin`), error handler | |
 | `src/jobs/` | Scheduled work (renewal reminders, daily 09:00 IST) | Idempotent |
 | `src/services/` | Outside services (email) | |
-| `src/database/` | `schema.sql`, migrate and seed scripts | |
+| `src/database/` | `schema.sql` (v1, frozen), `migrations/NNN_*.sql`, migrate and seed scripts | Never edit `schema.sql`; add a migration |
 
 The "view" layer is the React app; the API only returns JSON.
 
@@ -56,6 +62,18 @@ A request flows: `routes/dealRoutes.js` → `controllers/dealController.changeSt
 - **Nothing is hard-deleted.** Deletes set `deleted_at`, and every change is written to `audit_log` with who did it, before and after.
 - **Handover:** Users → "Hand over a salesperson's accounts" moves all accounts and open deals. Won/lost deals keep the original owner so revenue stays credited correctly. Then deactivate the old user.
 - **Clock-in / clock-out:** every login creates a `user_sessions` row with a heartbeat. See Admin → Team activity.
+
+## Activity logging rules (Phase 2a)
+
+- Every call, meeting, email, WhatsApp or note is an **activity** on an account (optionally linked to a contact and a deal).
+- **"What was discussed" is mandatory.** Calls and meetings also need an **outcome** (Interested, No answer, Call back, …).
+- **Every activity sets the next follow-up date**, or explicitly ticks "No follow-up needed". The date is saved on the deal (if an open deal is linked) or on the account.
+- Outcome **Interested** or **Meeting scheduled** on a prospect → it becomes a **lead** automatically.
+- The first call on a deal fills in the deal's **first call date**. Accounts track **first contacted**, **last contact** and **next follow-up**.
+- Activities can't be in the future. The author can fix their own entry the same day; only an admin can delete one.
+- **My Day** shows overdue and today's follow-ups, never-contacted prospects, renewals in the next 30 days, and everything logged today.
+- **7 PM IST, Mon–Sat** (`DAILY_REPORT_CRON`): any salesperson with zero activities that day gets a reminder email (admins in copy), and admins get the daily per-person report. Each email is sent once per day.
+- The `calls` table is already in place for Plivo (Phase 2b): provider call ID, numbers, status, duration, recording and AI columns.
 
 ## Permissions
 
@@ -84,8 +102,13 @@ GET    /deals?status=open|won|lost&follow_up=due
 POST   /deals                           PATCH /deals/:id/stage {stage, final_value_inr | lost_reason}
 GET    /subscriptions?due_within=60     POST /subscriptions
 GET    /oems  /products  /oem-contacts
+GET    /activities?account_id=&deal_id=&user_id=me&from=&to=
+POST   /activities {account_id, type, outcome, notes, next_follow_up_at | no_follow_up, deal_id?, contact_id?, duration_minutes?}
+GET    /my-day                         (admin: ?owner_id=<id>|all)
 GET    /reports/dashboard?from=&to=&owner_id=
+GET    /reports/daily-activity?from=&to=                  (admin)
 GET    /reports/sessions  /reports/activity               (admin)
+POST   /jobs/daily-report/run {date?}  (admin - sends that day's emails now)
 POST   /import/apollo  (multipart: file, dry_run=true|false)
 POST   /jobs/renewals/run                                  (admin)
 POST   /users/transfer {from_user_id, to_user_id}          (admin)

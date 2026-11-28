@@ -38,6 +38,9 @@ const env = {
     .filter((d) => d > 0)
     .sort((a, b) => b - a), // largest first, e.g. [60, 30, 7]
 
+  // When the "no updates today" check + admin daily report run (cron, IST). Default 7 PM Mon-Sat.
+  dailyReportCron: process.env.DAILY_REPORT_CRON || '0 19 * * 1-6',
+
   timezone: 'Asia/Kolkata',
 };
 

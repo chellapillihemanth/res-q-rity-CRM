@@ -12,6 +12,8 @@ router.use('/users', require('./userRoutes'));
 router.use('/accounts', require('./accountRoutes'));
 router.use('/contacts', require('./contactRoutes'));
 router.use('/deals', require('./dealRoutes'));
+router.use('/activities', require('./activityRoutes'));
+router.use('/my-day', require('./myDayRoutes'));
 router.use('/subscriptions', require('./subscriptionRoutes'));
 router.use('/oems', require('./oemRoutes'));
 router.use('/products', require('./productRoutes'));

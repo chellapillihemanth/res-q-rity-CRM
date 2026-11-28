@@ -270,6 +270,33 @@ textarea { resize: vertical; }
 .hbar-fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
 .hbar-value { font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; min-width: 90px; }
 
+/* ---------- Activities ---------- */
+.segmented { display: flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; width: fit-content; }
+.segmented button { font: inherit; border: none; background: var(--surface); color: var(--text-2); padding: 6px 14px; cursor: pointer; }
+.segmented button + button { border-left: 1px solid var(--border); }
+.segmented button.active { background: var(--accent); color: #fff; }
+.followup-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+.chip { font: inherit; font-size: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+.chip:hover { background: var(--surface-2); }
+.chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.activity-list { list-style: none; padding: 0; margin: 0; max-height: 560px; overflow-y: auto; }
+.activity { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.activity:last-child { border-bottom: none; }
+.activity-type { font-size: 11px; font-weight: 600; text-align: center; padding: 3px 0; border-radius: 4px; background: var(--surface-2); color: var(--text-2); height: fit-content; }
+.activity-type-call { background: var(--accent-soft); color: var(--accent); }
+.activity-type-meeting { background: var(--good-soft); color: var(--good); }
+.activity-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 2px; }
+.activity-account { font-weight: 600; }
+.activity-notes { white-space: pre-wrap; margin-bottom: 2px; }
+.badge-tone-good { background: var(--good-soft); color: var(--good); }
+.badge-tone-bad { background: var(--danger-soft); color: var(--danger); }
+.badge-tone-info { background: var(--accent-soft); color: var(--accent); }
+.badge-tone-muted { background: var(--surface-2); color: var(--text-2); }
+.deal-card-actions { display: flex; gap: 6px; align-items: center; }
+.deal-card-actions .stage-select { flex: 1; min-width: 0; }
+
 /* ---------- Small screens ---------- */
 @media (max-width: 900px) {
   .app { flex-direction: column; }

@@ -6,6 +6,7 @@ import Modal from '../components/Modal.jsx';
 import OwnerSelect from '../components/OwnerSelect.jsx';
 import DealStageControl from '../components/DealStageControl.jsx';
 import DealForm from '../components/forms/DealForm.jsx';
+import ActivityForm from '../components/forms/ActivityForm.jsx';
 import { OPEN_STAGES, dealTypeLabel, formatDate, formatINR, formatRange, followUpState } from '../utils/format.js';
 
 const midpoint = (d) => ((d.expected_min_inr ?? d.expected_max_inr ?? 0) + (d.expected_max_inr ?? d.expected_min_inr ?? 0)) / 2;
@@ -16,6 +17,7 @@ export default function PipelinePage() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [showNew, setShowNew] = useState(false);
+  const [logFor, setLogFor] = useState(null); // deal being logged against
 
   const params = new URLSearchParams();
   if (view === 'due') params.set('follow_up', 'due');
@@ -70,7 +72,7 @@ export default function PipelinePage() {
       {error && <div className="alert alert-error">{error}</div>}
       {loading && !deals && <div className="muted">Loading…</div>}
 
-      {deals && view === 'open' && <Board deals={deals} onChanged={reload} />}
+      {deals && view === 'open' && <Board deals={deals} onChanged={reload} onLog={setLogFor} />}
       {deals && view !== 'open' && <DealTable deals={deals} view={view} onChanged={reload} />}
 
       {showNew && (
@@ -78,11 +80,25 @@ export default function PipelinePage() {
           <DealForm isNew onSubmit={createDeal} onCancel={() => setShowNew(false)} />
         </Modal>
       )}
+
+      {logFor && (
+        <Modal title={`Log activity – ${logFor.title}`} onClose={() => setLogFor(null)} wide>
+          <ActivityForm
+            accountId={logFor.account_id}
+            dealId={logFor.id}
+            onSaved={() => {
+              setLogFor(null);
+              reload();
+            }}
+            onCancel={() => setLogFor(null)}
+          />
+        </Modal>
+      )}
     </div>
   );
 }
 
-function Board({ deals, onChanged }) {
+function Board({ deals, onChanged, onLog }) {
   return (
     <div className="board">
       {OPEN_STAGES.map((stage) => {
@@ -113,7 +129,12 @@ function Board({ deals, onChanged }) {
                   </span>
                   <span className="muted">{d.owner_name}</span>
                 </div>
-                <DealStageControl deal={d} onChanged={onChanged} />
+                <div className="deal-card-actions">
+                  <DealStageControl deal={d} onChanged={onChanged} />
+                  <button className="btn btn-sm" onClick={() => onLog(d)}>
+                    Log call
+                  </button>
+                </div>
               </div>
             ))}
           </div>

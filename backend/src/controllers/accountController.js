@@ -5,6 +5,7 @@ const accountModel = require('../models/accountModel');
 const contactModel = require('../models/contactModel');
 const dealModel = require('../models/dealModel');
 const subscriptionModel = require('../models/subscriptionModel');
+const activityModel = require('../models/activityModel');
 const userModel = require('../models/userModel');
 const auditModel = require('../models/auditModel');
 const { isAdmin, assertCanEdit } = require('../middlewares/auth');
@@ -62,15 +63,16 @@ async function getOne(req, res) {
   const account = await accountModel.findById(id);
   if (!account) throw new AppError(404, 'Account not found');
 
-  const [contacts, deals, subscriptions, stageHistory, ownershipHistory] = await Promise.all([
+  const [contacts, deals, subscriptions, stageHistory, ownershipHistory, activities] = await Promise.all([
     contactModel.listByAccount(id),
     dealModel.list({ accountId: id }),
     subscriptionModel.list({ accountId: id }),
     accountModel.getStageHistory(id),
     accountModel.getOwnershipHistory(id),
+    activityModel.list({ accountId: id, limit: 200 }),
   ]);
 
-  res.json({ account, contacts, deals, subscriptions, stageHistory, ownershipHistory });
+  res.json({ account, contacts, deals, subscriptions, stageHistory, ownershipHistory, activities });
 }
 
 async function create(req, res) {

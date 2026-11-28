@@ -27,7 +27,7 @@ async function dashboard(req, res) {
   const ownerId = getScopeOwner(req);
   const args = { from, to, ownerId };
 
-  const [byType, byMonth, performance, pipelineRows, conversion, winLoss, lostReasons, renewals, followUps, accountsByStage] =
+  const [byType, byMonth, performance, pipelineRows, conversion, winLoss, lostReasons, renewals, followUps, accountsByStage, activity] =
     await Promise.all([
       reportModel.revenueByType(args),
       reportModel.revenueByMonth(args),
@@ -39,6 +39,7 @@ async function dashboard(req, res) {
       reportModel.upcomingRenewals({ days: 90, ownerId }),
       reportModel.followUpsDue(args),
       reportModel.accountsByStage(args),
+      reportModel.activityTotals(args),
     ]);
 
   // Revenue split
@@ -86,6 +87,7 @@ async function dashboard(req, res) {
     },
     follow_ups: followUps,
     accounts_by_stage: accountsByStage,
+    activity,
   });
 }
 
@@ -98,10 +100,20 @@ async function sessions(req, res) {
   res.json(await sessionModel.dailySummary({ from, to, userId }));
 }
 
+/** Admin: what each person did in a date range (default today). */
+async function dailyActivity(req, res) {
+  const today = todayIST();
+  const from = isDateString(req.query.from) ? req.query.from : today;
+  const to = isDateString(req.query.to) ? req.query.to : today;
+  if (from > to) throw new AppError(400, '"from" must be before "to"');
+  const userId = req.query.user_id ? toId(req.query.user_id, 'user_id') : null;
+  res.json(await reportModel.activityByUser({ from, to, userId }));
+}
+
 /** Admin: recent changes across the CRM. */
 async function activityFeed(req, res) {
   const actorId = req.query.user_id ? toId(req.query.user_id, 'user_id') : null;
   res.json(await auditModel.listRecent({ actorId, limit: 100 }));
 }
 
-module.exports = { dashboard, sessions, activityFeed };
+module.exports = { dashboard, sessions, dailyActivity, activityFeed };

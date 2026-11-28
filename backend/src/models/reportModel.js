@@ -1,6 +1,7 @@
 // Read-only reporting queries for the dashboard.
 // Every function takes { from, to } as 'YYYY-MM-DD' (inclusive) and an optional ownerId.
 const { pool } = require('../config/db');
+const { CONNECTED_OUTCOMES } = require('../config/constants');
 
 // "x is inside the date range" for DATETIME columns, inclusive of the whole `to` day.
 const inRange = (col) => `${col} >= ? AND ${col} < DATE_ADD(?, INTERVAL 1 DAY)`;
@@ -156,7 +157,93 @@ async function accountsByStage({ ownerId }) {
   return rows;
 }
 
+// ---- Activity reporting (Phase 2) ----
+
+const CONNECTED_SQL = CONNECTED_OUTCOMES.map((o) => `'${o}'`).join(',');
+
+/** Totals of logged activities in a range (ownerId = the person who logged them). */
+async function activityTotals({ from, to, ownerId }) {
+  const o = ownerFilter('user_id', ownerId);
+  const [[row]] = await pool.query(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(type = 'call'), 0) AS calls,
+            COALESCE(SUM(type = 'call' AND outcome IN (${CONNECTED_SQL})), 0) AS connected_calls,
+            COALESCE(SUM(type = 'meeting'), 0) AS meetings,
+            COALESCE(SUM(CASE WHEN type = 'call' THEN duration_seconds ELSE 0 END), 0) AS talk_seconds
+     FROM activities
+     WHERE deleted_at IS NULL AND ${inRange('occurred_at')} ${o.sql}`,
+    [from, to, ...o.params]
+  );
+  return row;
+}
+
+/**
+ * Per person, for a date range: what they actually did.
+ * Each subquery has exactly one date range, so params are [from, to] repeated per subquery.
+ */
+async function activityByUser({ from, to, userId }) {
+  const act = (extra) =>
+    `(SELECT COUNT(*) FROM activities ac WHERE ac.user_id = u.id AND ac.deleted_at IS NULL
+      AND ${inRange('ac.occurred_at')} ${extra})`;
+
+  const columns = [
+    [act(''), 'activities'],
+    [act("AND ac.type = 'call'"), 'calls'],
+    [act(`AND ac.type = 'call' AND ac.outcome IN (${CONNECTED_SQL})`), 'connected_calls'],
+    [act("AND ac.type = 'meeting'"), 'meetings'],
+    [
+      `(SELECT COALESCE(SUM(ac.duration_seconds), 0) FROM activities ac WHERE ac.user_id = u.id
+        AND ac.deleted_at IS NULL AND ac.type = 'call' AND ${inRange('ac.occurred_at')})`,
+      'talk_seconds',
+    ],
+    [
+      `(SELECT COUNT(*) FROM accounts x WHERE x.created_by = u.id AND x.deleted_at IS NULL
+        AND ${inRange('x.created_at')})`,
+      'accounts_added',
+    ],
+    [
+      `(SELECT COUNT(*) FROM account_stage_history h WHERE h.changed_by = u.id AND h.from_stage IS NOT NULL
+        AND h.to_stage = 'lead' AND ${inRange('h.changed_at')})`,
+      'leads_converted',
+    ],
+    [
+      `(SELECT COUNT(*) FROM deals d WHERE d.created_by = u.id AND d.deleted_at IS NULL
+        AND ${inRange('d.created_at')})`,
+      'deals_created',
+    ],
+    [
+      `(SELECT COUNT(*) FROM deal_stage_history h WHERE h.changed_by = u.id AND h.from_stage IS NOT NULL
+        AND ${inRange('h.changed_at')})`,
+      'stage_moves',
+    ],
+    [
+      `(SELECT COALESCE(SUM(TIMESTAMPDIFF(MINUTE, s.login_at, COALESCE(s.logout_at, s.last_seen_at))), 0)
+        FROM user_sessions s WHERE s.user_id = u.id AND ${inRange('s.login_at')})`,
+      'minutes_online',
+    ],
+  ];
+
+  const params = columns.flatMap(() => [from, to]);
+  let where = '';
+  if (userId) {
+    where = 'WHERE u.id = ?';
+    params.push(userId);
+  }
+
+  const [rows] = await pool.query(
+    `SELECT u.id AS user_id, u.name, u.email, u.role, u.is_active,
+            ${columns.map(([sql, alias]) => `${sql} AS ${alias}`).join(',\n            ')}
+     FROM users u
+     ${where}
+     ORDER BY u.is_active DESC, u.name`,
+    params
+  );
+  return rows;
+}
+
 module.exports = {
+  activityTotals,
+  activityByUser,
   revenueByType,
   revenueByMonth,
   performanceByUser,

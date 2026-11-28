@@ -24,6 +24,30 @@ export const DEAL_TYPES = [
   { value: 'upsell', label: 'Upsell' },
 ];
 
+export const ACTIVITY_TYPES = [
+  { value: 'call', label: 'Call' },
+  { value: 'meeting', label: 'Meeting' },
+  { value: 'email', label: 'Email' },
+  { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'note', label: 'Note' },
+];
+
+export const OUTCOMES = [
+  { value: 'interested', label: 'Interested', tone: 'good' },
+  { value: 'meeting_scheduled', label: 'Meeting scheduled', tone: 'good' },
+  { value: 'callback', label: 'Asked to call back', tone: 'info' },
+  { value: 'not_interested', label: 'Not interested', tone: 'bad' },
+  { value: 'no_answer', label: 'No answer', tone: 'muted' },
+  { value: 'busy', label: 'Busy / cut the call', tone: 'muted' },
+  { value: 'left_message', label: 'Left a message', tone: 'muted' },
+  { value: 'wrong_number', label: 'Wrong number', tone: 'bad' },
+  { value: 'other', label: 'Other', tone: 'muted' },
+];
+export const OUTCOME_REQUIRED_TYPES = ['call', 'meeting'];
+
+export const activityTypeLabel = (v) => ACTIVITY_TYPES.find((x) => x.value === v)?.label || v;
+export const outcomeInfo = (v) => OUTCOMES.find((x) => x.value === v) || { label: v, tone: 'muted' };
+
 export const SOURCES = [
   { value: 'apollo', label: 'Apollo.io' },
   { value: 'referral', label: 'Referral' },
@@ -69,10 +93,34 @@ export function formatDateTime(value) {
   return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
+const pad2 = (n) => String(n).padStart(2, '0');
+
 export function todayString() {
+  return addDaysString(0);
+}
+
+/** Local date N days from today as 'YYYY-MM-DD'. */
+export function addDaysString(days) {
   const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** Current local time for <input type="datetime-local">: 'YYYY-MM-DDTHH:MM' */
+export function nowLocalInput() {
+  const d = new Date();
+  return `${addDaysString(0)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** 'YYYY-MM-DD HH:MM:SS' -> '14:05' */
+export const timeOf = (value) => (value ? String(value).slice(11, 16) : '');
+
+/** 125 -> '2m 05s' */
+export function formatDuration(seconds) {
+  if (!seconds) return '';
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m ? `${m}m${s ? ` ${pad2(s)}s` : ''}` : `${s}s`;
 }
 
 /** 'overdue' | 'today' | '' for follow-up date highlighting */

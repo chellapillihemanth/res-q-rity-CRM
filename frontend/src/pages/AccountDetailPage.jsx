@@ -11,6 +11,8 @@ import AccountForm from '../components/forms/AccountForm.jsx';
 import ContactForm from '../components/forms/ContactForm.jsx';
 import DealForm from '../components/forms/DealForm.jsx';
 import SubscriptionForm from '../components/forms/SubscriptionForm.jsx';
+import ActivityForm from '../components/forms/ActivityForm.jsx';
+import ActivityList from '../components/ActivityList.jsx';
 import {
   LIFECYCLE_STAGES,
   dealTypeLabel,
@@ -37,7 +39,7 @@ export default function AccountDetailPage() {
   if (error) return <div className="page alert alert-error">{error}</div>;
   if (!data) return null;
 
-  const { account, contacts, deals, subscriptions, stageHistory, ownershipHistory } = data;
+  const { account, contacts, deals, subscriptions, stageHistory, ownershipHistory, activities } = data;
   const canEdit = isAdmin || account.owner_id === user.id;
 
   const refresh = () => {
@@ -112,6 +114,11 @@ export default function AccountDetailPage() {
         </div>
         <div className="filters">
           {canEdit && (
+            <button className="btn btn-primary" onClick={() => setModal({ type: 'activity' })}>
+              Log activity
+            </button>
+          )}
+          {canEdit && (
             <select
               value={account.lifecycle_stage}
               onChange={(e) => run(() => api.patch(`/accounts/${id}/stage`, { stage: e.target.value }))}
@@ -171,6 +178,12 @@ export default function AccountDetailPage() {
             <dd>{formatDate(account.created_at)}</dd>
             <dt>Became lead</dt>
             <dd>{formatDate(account.became_lead_at)}</dd>
+            <dt>First contacted</dt>
+            <dd>{formatDate(account.first_contacted_at)}</dd>
+            <dt>Last contact</dt>
+            <dd>{account.last_activity_at ? formatDateTime(account.last_activity_at) : 'Never'}</dd>
+            <dt>Next follow-up</dt>
+            <dd className={`followup-${followUpState(account.next_follow_up_at)}`}>{formatDate(account.next_follow_up_at)}</dd>
           </dl>
           {account.notes && <p className="notes">{account.notes}</p>}
         </section>
@@ -223,6 +236,18 @@ export default function AccountDetailPage() {
 
         <section className="card card-span-2">
           <div className="card-header">
+            <h2>Activity ({activities.length})</h2>
+            {canEdit && (
+              <button className="btn btn-sm" onClick={() => setModal({ type: 'activity' })}>
+                Log activity
+              </button>
+            )}
+          </div>
+          <ActivityList activities={activities} emptyText="No calls or meetings logged yet." />
+        </section>
+
+        <section className="card card-span-2">
+          <div className="card-header">
             <h2>Deals</h2>
             {canEdit && (
               <button className="btn btn-sm" onClick={() => setModal({ type: 'deal' })}>
@@ -261,6 +286,11 @@ export default function AccountDetailPage() {
                     <td className={`followup-${followUpState(d.next_follow_up_at)}`}>{formatDate(d.next_follow_up_at)}</td>
                     <td>{d.owner_name || '—'}</td>
                     <td className="row-actions">
+                      {canEdit && d.stage !== 'won' && d.stage !== 'lost' && (
+                        <button className="btn btn-sm" onClick={() => setModal({ type: 'activity', dealId: d.id })}>
+                          Log call
+                        </button>
+                      )}
                       {(isAdmin || d.owner_id === user.id) && (
                         <button className="btn btn-sm btn-ghost" onClick={() => setModal({ type: 'deal', record: d })}>
                           Edit
@@ -371,7 +401,20 @@ export default function AccountDetailPage() {
           />
         </Modal>
       )}
-      {modal?.type === 'owner' && <ReassignModal account={account} onClose={close} onDone={() => { close(); refresh(); }} />}
+      {modal?.type === 'activity' && (
+        <Modal title="Log activity" onClose={close} wide>
+          <ActivityForm
+            accountId={id}
+            dealId={modal.dealId}
+            onSaved={() => {
+              close();
+              refresh();
+            }}
+            onCancel={close}
+          />
+        </Modal>
+      )}
+      {modal?.type === 'owner' &&<ReassignModal account={account} onClose={close} onDone={() => { close(); refresh(); }} />}
     </div>
   );
 }

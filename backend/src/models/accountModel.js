@@ -46,8 +46,12 @@ async function list({ stage, ownerId, search, source, limit, offset }) {
             (SELECT COUNT(*) FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL) AS contact_count,
             (SELECT COUNT(*) FROM deals d WHERE d.account_id = a.id AND d.deleted_at IS NULL
                AND d.stage NOT IN ('won','lost')) AS open_deal_count,
-            (SELECT MIN(d.next_follow_up_at) FROM deals d WHERE d.account_id = a.id AND d.deleted_at IS NULL
-               AND d.stage NOT IN ('won','lost')) AS next_follow_up_at
+            -- earliest of: the account's own follow-up and any open deal's follow-up
+            NULLIF(LEAST(
+              COALESCE(a.next_follow_up_at, '9999-12-31'),
+              COALESCE((SELECT MIN(d.next_follow_up_at) FROM deals d WHERE d.account_id = a.id
+                        AND d.deleted_at IS NULL AND d.stage NOT IN ('won','lost')), '9999-12-31')
+            ), '9999-12-31') AS next_due_at
      FROM accounts a
      LEFT JOIN users u ON u.id = a.owner_id
      WHERE ${whereSql}
@@ -176,6 +180,17 @@ async function getOwnershipHistory(accountId) {
   return rows;
 }
 
+/** After a call/meeting/message: keep first_contacted_at and last_activity_at correct. */
+async function recordContact(accountId, occurredAt, db = pool) {
+  await db.query(
+    `UPDATE accounts
+     SET first_contacted_at = IF(first_contacted_at IS NULL OR first_contacted_at > ?, ?, first_contacted_at),
+         last_activity_at   = IF(last_activity_at IS NULL OR last_activity_at < ?, ?, last_activity_at)
+     WHERE id = ?`,
+    [occurredAt, occurredAt, occurredAt, occurredAt, accountId]
+  );
+}
+
 async function listIdsByOwner(ownerId, db = pool) {
   const [rows] = await db.query('SELECT id FROM accounts WHERE owner_id = ? AND deleted_at IS NULL', [ownerId]);
   return rows.map((r) => r.id);
@@ -197,5 +212,6 @@ module.exports = {
   changeStage,
   addOwnershipHistory,
   getOwnershipHistory,
+  recordContact,
   listIdsByOwner,
 };

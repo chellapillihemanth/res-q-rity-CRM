@@ -100,8 +100,8 @@ export default function AccountsPage({ stage }) {
               <th>Industry</th>
               <th>City</th>
               <th>Owner</th>
-              <th className="num">Contacts</th>
               <th className="num">Open deals</th>
+              <th>Last contact</th>
               <th>Next follow-up</th>
               <th>Added</th>
               <th></th>
@@ -133,9 +133,9 @@ export default function AccountsPage({ stage }) {
                 <td>{a.industry || '—'}</td>
                 <td>{a.city || '—'}</td>
                 <td>{a.owner_name || '—'}</td>
-                <td className="num">{a.contact_count}</td>
                 <td className="num">{a.open_deal_count}</td>
-                <td className={`followup-${followUpState(a.next_follow_up_at)}`}>{formatDate(a.next_follow_up_at)}</td>
+                <td className={a.last_activity_at ? '' : 'muted'}>{a.last_activity_at ? formatDate(a.last_activity_at) : 'Never'}</td>
+                <td className={`followup-${followUpState(a.next_due_at)}`}>{formatDate(a.next_due_at)}</td>
                 <td>{formatDate(a.created_at)}</td>
                 <td className="row-actions" onClick={(e) => e.stopPropagation()}>
                   {canEdit(a) && stage === 'prospect' && (

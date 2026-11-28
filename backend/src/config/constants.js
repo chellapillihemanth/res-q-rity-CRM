@@ -24,6 +24,27 @@ const STAGE_PROBABILITY = {
 };
 
 const DEAL_TYPES = ['new', 'renewal', 'upsell'];
+
+// ---- Activities (Phase 2) ----
+const ACTIVITY_TYPES = ['call', 'meeting', 'email', 'whatsapp', 'note'];
+const ACTIVITY_DIRECTIONS = ['outbound', 'inbound'];
+const ACTIVITY_OUTCOMES = [
+  'interested',
+  'callback',
+  'meeting_scheduled',
+  'not_interested',
+  'no_answer',
+  'busy',
+  'wrong_number',
+  'left_message',
+  'other',
+];
+// Outcomes that mean a real conversation happened (for "connected calls").
+const CONNECTED_OUTCOMES = ['interested', 'callback', 'meeting_scheduled', 'not_interested'];
+// Outcomes that turn a prospect into a lead automatically.
+const PROMOTE_TO_LEAD_OUTCOMES = ['interested', 'meeting_scheduled'];
+// Types where an outcome must be chosen.
+const OUTCOME_REQUIRED_TYPES = ['call', 'meeting'];
 const ACCOUNT_SOURCES = ['apollo', 'referral', 'manual', 'other'];
 const SUBSCRIPTION_STATUSES = ['active', 'expired', 'cancelled'];
 
@@ -36,6 +57,12 @@ module.exports = {
   DEAL_STAGES,
   STAGE_PROBABILITY,
   DEAL_TYPES,
+  ACTIVITY_TYPES,
+  ACTIVITY_DIRECTIONS,
+  ACTIVITY_OUTCOMES,
+  CONNECTED_OUTCOMES,
+  PROMOTE_TO_LEAD_OUTCOMES,
+  OUTCOME_REQUIRED_TYPES,
   ACCOUNT_SOURCES,
   SUBSCRIPTION_STATUSES,
 };

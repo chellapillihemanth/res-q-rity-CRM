@@ -3,7 +3,7 @@ const auditModel = require('../models/auditModel');
 const { toId } = require('../utils/helpers');
 const AppError = require('../utils/AppError');
 
-const ALLOWED_ENTITIES = ['account', 'contact', 'deal', 'subscription', 'oem', 'oem_contact', 'product', 'user'];
+const ALLOWED_ENTITIES = ['account', 'contact', 'deal', 'activity', 'subscription', 'oem', 'oem_contact', 'product', 'user'];
 
 async function historyFor(req, res) {
   const { entity } = req.params;

@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const NAV = [
+  { to: '/my-day', label: 'My Day' },
   { to: '/', label: 'Dashboard', end: true },
   { section: 'Sales' },
   { to: '/prospects', label: 'Prospects' },

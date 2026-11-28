@@ -99,6 +99,11 @@ export default function DashboardPage() {
               sub={`${data.conversion.became_lead} of ${data.conversion.accounts_created} added in period`}
             />
             <Stat
+              label="Calls logged"
+              value={data.activity.calls}
+              sub={`${data.activity.connected_calls} connected · ${data.activity.meetings} meetings · ${data.activity.total} activities`}
+            />
+            <Stat
               label="Follow-ups overdue"
               value={data.follow_ups.overdue}
               tone={data.follow_ups.overdue > 0 ? 'warn' : ''}
