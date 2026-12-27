@@ -5,10 +5,18 @@ const { requireAuth } = require('../middlewares/auth');
 
 const router = express.Router();
 
-// Max 10 login attempts per 15 minutes per IP (slows down password guessing).
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+// Slows down password guessing. Behind Vercel the whole team can share one IP, so the strict
+// limit is per IP + email; the looser per-IP limit stops one machine trying many accounts.
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
+const limiterOptions = { windowMs: FIFTEEN_MINUTES, standardHeaders: true, legacyHeaders: false };
+const ipLimiter = rateLimit({ ...limiterOptions, limit: 100 });
+const accountLimiter = rateLimit({
+  ...limiterOptions,
+  limit: 10,
+  keyGenerator: (req) => `${req.ip}|${String(req.body?.email ?? '').trim().toLowerCase()}`,
+});
 
-router.post('/login', loginLimiter, auth.login);
+router.post('/login', ipLimiter, accountLimiter, auth.login);
 router.post('/logout', requireAuth, auth.logout);
 router.get('/me', requireAuth, auth.me);
 router.post('/change-password', requireAuth, auth.changePassword);

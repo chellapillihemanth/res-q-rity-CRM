@@ -123,6 +123,27 @@ POST   /jobs/renewals/run                                  (admin)
 POST   /users/transfer {from_user_id, to_user_id}          (admin)
 ```
 
+## Demo hosting (Vercel + Railway)
+
+The browser only talks to Vercel; `frontend/vercel.json` forwards `/api` to Railway, so the login cookie stays same-origin.
+
+**Railway:** add a MySQL database, then this repo as a service with root directory `/backend`. Keep exactly one replica, or the scheduled jobs run twice. `npm start` applies migrations and the seed first. Variables:
+
+```
+NODE_ENV=production
+CLIENT_URL=https://<your-app>.vercel.app
+DB_HOST=${{MySQL.MYSQLHOST}}
+DB_PORT=${{MySQL.MYSQLPORT}}
+DB_USER=${{MySQL.MYSQLUSER}}
+DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
+DB_NAME=${{MySQL.MYSQLDATABASE}}
+JWT_SECRET=<long random string>
+SEED_ADMIN_EMAIL=<admin email>
+SEED_ADMIN_PASSWORD=<at least 12 characters>
+```
+
+**Vercel:** put the Railway domain in `frontend/vercel.json`, then import this repo with root directory `frontend`.
+
 ## Before production
 
 - Set a long random `JWT_SECRET`, `NODE_ENV=production` and serve over HTTPS (cookies become `secure`).
