@@ -123,15 +123,12 @@ POST   /jobs/renewals/run                                  (admin)
 POST   /users/transfer {from_user_id, to_user_id}          (admin)
 ```
 
-## Demo hosting (Vercel + Railway)
+## Hosting on Railway
 
-The browser only talks to Vercel; `frontend/vercel.json` forwards `/api` to Railway, so the login cookie stays same-origin.
-
-**Railway:** add a MySQL database, then this repo as a service with root directory `/backend`. Keep exactly one replica, or the scheduled jobs run twice. `npm start` applies migrations and the seed first. Variables:
+One Railway project with two services: **MySQL**, and **this repo** (no root directory; the `Dockerfile` builds the screens and the backend together). Keep one replica, or the scheduled jobs run twice. Migrations and the first admin are applied on every start. Variables for the repo service:
 
 ```
-NODE_ENV=production
-CLIENT_URL=https://<your-app>.vercel.app
+CLIENT_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}
 DB_HOST=${{MySQL.MYSQLHOST}}
 DB_PORT=${{MySQL.MYSQLPORT}}
 DB_USER=${{MySQL.MYSQLUSER}}
@@ -142,7 +139,15 @@ SEED_ADMIN_EMAIL=<admin email>
 SEED_ADMIN_PASSWORD=<at least 12 characters>
 ```
 
-**Vercel:** put the Railway domain in `frontend/vercel.json`, then import this repo with root directory `frontend`.
+## Hosting on one server (Oracle Cloud or a VPS)
+
+On a fresh Ubuntu 24.04 server: `sudo bash setup.sh` (from `deploy/`), or `sudo DOMAIN=crm.res-q-rity.com bash setup.sh` with your own address. It installs everything, creates passwords, turns on HTTPS and backs up the database nightly. Ports 80 and 443 must also be open in the cloud console.
+
+- Update: `sudo bash /opt/resqrity-crm/deploy/update.sh`
+- Logs: `sudo journalctl -u resqrity-crm -n 100`
+- Backup now: `sudo resqrity-backup` (files in `/var/backups/resqrity-crm`; copy them off the server too)
+- Restore: `sudo systemctl stop resqrity-crm`, then `zcat FILE | sudo mysql resqrity_crm`, then `sudo systemctl start resqrity-crm`
+- Settings (email etc.): `/opt/resqrity-crm/backend/.env`, then `sudo systemctl restart resqrity-crm`
 
 ## Before production
 

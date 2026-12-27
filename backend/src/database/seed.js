@@ -17,7 +17,7 @@ const OEMS = [
 ];
 
 async function seed() {
-  const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [ADMIN.email]);
+  const [existing] = await pool.query("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
   if (existing.length === 0) {
     if (env.isProd && (ADMIN.password === DEFAULT_PASSWORD || ADMIN.password.length < 12)) {
       throw new Error('Set SEED_ADMIN_PASSWORD to your own password of at least 12 characters');
@@ -29,7 +29,7 @@ async function seed() {
     );
     console.log(`[seed] admin created -> ${ADMIN.email} (password: SEED_ADMIN_PASSWORD)`);
   } else {
-    console.log(`[seed] admin ${ADMIN.email} already exists`);
+    console.log('[seed] an admin already exists');
   }
 
   for (const oem of OEMS) {

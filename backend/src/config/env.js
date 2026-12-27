@@ -10,6 +10,7 @@ if (isProd && !process.env.JWT_SECRET) {
 const env = {
   isProd,
   port: Number(process.env.PORT) || 5000,
+  host: process.env.HOST || undefined, // 127.0.0.1 on a server, so only the web server can reach the API
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
 
   db: {

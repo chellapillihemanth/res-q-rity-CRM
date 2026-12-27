@@ -9,7 +9,7 @@ async function start() {
   await pool.query('SELECT 1');
   console.log(`[db] connected to ${env.db.database}@${env.db.host}`);
 
-  app.listen(env.port, () => {
+  app.listen(env.port, env.host, () => {
     console.log(`[api] listening on http://localhost:${env.port}`);
   });
 
