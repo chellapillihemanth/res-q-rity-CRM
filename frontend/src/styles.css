@@ -394,6 +394,11 @@ input[type='date'], input[type='time'] { color-scheme: inherit; }
 .login-logo { height: 40px; width: auto; align-self: flex-start; margin-bottom: 4px; }
 .login-title { font: 600 22px/1.2 var(--font-display); margin: 0; letter-spacing: -0.01em; }
 
+.password-input { position: relative; }
+.password-input input { padding-right: 40px; }
+.password-input .icon-btn { position: absolute; top: 2px; right: 2px; }
+.password-input input::-ms-reveal { display: none; } /* Edge adds its own eye icon */
+
 /* ---------- Charts (the colour lives here) ---------- */
 .chart-toolbar { display: flex; justify-content: flex-end; margin: -40px 0 8px; }
 .chart-frame { position: relative; }
