@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { errorMessage } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -28,6 +29,9 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
+      <div className="login-theme">
+        <ThemeToggle />
+      </div>
       <form className="login-card" onSubmit={handleSubmit}>
         <img src="/logo.png" alt="Res-Q-Rity" className="login-logo" />
         <div>

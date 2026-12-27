@@ -15,6 +15,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
 
 const ICON = { size: 16, strokeWidth: 1.5 };
 
@@ -84,6 +85,9 @@ export default function Layout() {
         </div>
       </aside>
       <main className="content">
+        <div className="topbar">
+          <ThemeToggle />
+        </div>
         <Outlet />
       </main>
     </div>
