@@ -46,7 +46,7 @@ export default function CallLogTable({ calls, onOpen, showAccount = true, showUs
               <td className="cell-clip">{c.notes}</td>
               <td className="num">{formatDuration(c.duration_seconds) || '—'}</td>
               <td>
-                {c.recording_url || c.recording_path ? (
+                {c.recording_url ? (
                   <span className="badge badge-tone-info recording-tag">
                     <Play size={12} strokeWidth={1.5} aria-hidden="true" /> Play
                   </span>

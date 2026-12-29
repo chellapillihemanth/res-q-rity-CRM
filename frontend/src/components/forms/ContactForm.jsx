@@ -11,6 +11,7 @@ export default function ContactForm({ initial = {}, showRegion = false, showPrim
     phone: initial.phone || '',
     region: initial.region || '',
     is_primary: Boolean(initial.is_primary),
+    do_not_call: Boolean(initial.do_not_call),
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -22,7 +23,10 @@ export default function ContactForm({ initial = {}, showRegion = false, showPrim
     try {
       const payload = { ...form };
       if (!showRegion) delete payload.region;
-      if (!showPrimary) delete payload.is_primary;
+      if (!showPrimary) {
+        delete payload.is_primary;
+        delete payload.do_not_call;
+      }
       await onSubmit(payload);
     } catch (err) {
       setError(errorMessage(err));
@@ -53,6 +57,12 @@ export default function ContactForm({ initial = {}, showRegion = false, showPrim
         <label className="checkbox field-full">
           <input type="checkbox" checked={form.is_primary} onChange={(e) => setForm({ ...form, is_primary: e.target.checked })} />
           Primary point of contact
+        </label>
+      )}
+      {showPrimary && (
+        <label className="checkbox field-full">
+          <input type="checkbox" checked={form.do_not_call} onChange={(e) => setForm({ ...form, do_not_call: e.target.checked })} />
+          Do not call this person
         </label>
       )}
 

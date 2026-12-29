@@ -58,7 +58,7 @@ async function list({ stage, view, ownerId, search, source, limit, offset }) {
 
   const [rows] = await pool.query(
     `SELECT a.*, u.name AS owner_name, du.name AS disqualified_by_name,
-            pc.id AS contact_id, pc.name AS contact_name, pc.title AS contact_title, pc.phone AS contact_phone,
+            pc.id AS contact_id, pc.name AS contact_name, pc.title AS contact_title, pc.phone AS contact_phone, pc.do_not_call AS contact_do_not_call,
             (SELECT COUNT(*) FROM activities ac WHERE ac.account_id = a.id AND ac.deleted_at IS NULL
                AND ac.type = 'call') AS call_count,
             (SELECT ac.id FROM activities ac WHERE ac.account_id = a.id AND ac.deleted_at IS NULL

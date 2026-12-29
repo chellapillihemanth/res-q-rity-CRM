@@ -3,6 +3,7 @@ const cron = require('node-cron');
 const env = require('../config/env');
 const { runRenewalJob } = require('./renewalJob');
 const { runDailyActivityJob } = require('./dailyActivityJob');
+const { copyMissingRecordings } = require('../services/plivoService');
 
 function safeRun(name, fn) {
   return async () => {
@@ -20,6 +21,9 @@ function startScheduler() {
 
   // "No updates today" reminders + admin daily report (default 19:00 Mon-Sat)
   cron.schedule(env.dailyReportCron, safeRun('daily-activity', () => runDailyActivityJob()), { timezone: env.timezone });
+
+  // Every hour: copy call recordings that could not be copied right after the call
+  cron.schedule('20 * * * *', safeRun('recordings', copyMissingRecordings), { timezone: env.timezone });
 
   // Also run renewals shortly after startup, so a day is never missed if the server was down at 9.
   // (Jobs are idempotent, so this never sends duplicates.)

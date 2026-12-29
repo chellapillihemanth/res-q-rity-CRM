@@ -6,7 +6,7 @@ import Modal from '../components/Modal.jsx';
 import OwnerSelect from '../components/OwnerSelect.jsx';
 import DealStageControl from '../components/DealStageControl.jsx';
 import DealForm from '../components/forms/DealForm.jsx';
-import CallResultForm from '../components/forms/CallResultForm.jsx';
+import { useCalls } from '../context/CallContext.jsx';
 import { OPEN_STAGES, dealTypeLabel, formatDate, formatINR, formatRange, followUpState } from '../utils/format.js';
 
 const midpoint = (d) => ((d.expected_min_inr ?? d.expected_max_inr ?? 0) + (d.expected_max_inr ?? d.expected_min_inr ?? 0)) / 2;
@@ -17,7 +17,7 @@ export default function PipelinePage() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [showNew, setShowNew] = useState(false);
-  const [logFor, setLogFor] = useState(null); // deal being logged against
+  const { openResult } = useCalls();
 
   const params = new URLSearchParams();
   if (view === 'due') params.set('follow_up', 'due');
@@ -72,26 +72,12 @@ export default function PipelinePage() {
       {error && <div className="alert alert-error">{error}</div>}
       {loading && !deals && <div className="muted">Loading…</div>}
 
-      {deals && view === 'open' && <Board deals={deals} onChanged={reload} onLog={setLogFor} />}
+      {deals && view === 'open' && <Board deals={deals} onChanged={reload} onLog={(d) => openResult({ accountId: d.account_id, dealId: d.id, company: d.account_name, onSaved: reload })} />}
       {deals && view !== 'open' && <DealTable deals={deals} view={view} onChanged={reload} />}
 
       {showNew && (
         <Modal title="New deal" onClose={() => setShowNew(false)} wide>
           <DealForm isNew onSubmit={createDeal} onCancel={() => setShowNew(false)} />
-        </Modal>
-      )}
-
-      {logFor && (
-        <Modal title={`Call result – ${logFor.title}`} onClose={() => setLogFor(null)} wide>
-          <CallResultForm
-            accountId={logFor.account_id}
-            dealId={logFor.id}
-            onSaved={() => {
-              setLogFor(null);
-              reload();
-            }}
-            onCancel={() => setLogFor(null)}
-          />
         </Modal>
       )}
     </div>

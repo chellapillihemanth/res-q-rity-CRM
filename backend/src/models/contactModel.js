@@ -2,7 +2,7 @@
 const { pool } = require('../config/db');
 const { buildSet } = require('../utils/helpers');
 
-const EDITABLE_FIELDS = ['name', 'title', 'email', 'phone', 'linkedin_url', 'is_primary'];
+const EDITABLE_FIELDS = ['name', 'title', 'email', 'phone', 'linkedin_url', 'is_primary', 'do_not_call'];
 
 async function listByAccount(accountId) {
   const [rows] = await pool.query(

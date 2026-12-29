@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Phone } from 'lucide-react';
 import { api, errorMessage } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useFetch } from '../hooks/useFetch.js';
@@ -9,7 +10,7 @@ import CallButton from '../components/CallButton.jsx';
 import CallDetail from '../components/CallDetail.jsx';
 import { LifecycleBadge } from '../components/Badge.jsx';
 import AccountForm from '../components/forms/AccountForm.jsx';
-import CallResultForm from '../components/forms/CallResultForm.jsx';
+import { useCalls } from '../context/CallContext.jsx';
 import { PROSPECT_TABS, formatDate, followUpState, outcomeInfo } from '../utils/format.js';
 
 const TITLES = {
@@ -42,7 +43,7 @@ export default function AccountsPage({ stage }) {
   const [ownerId, setOwnerId] = useState('');
   const [page, setPage] = useState(1);
   const [showAdd, setShowAdd] = useState(false);
-  const [callFor, setCallFor] = useState(null); // { accountId, contactId, live }
+  const { startCall } = useCalls();
   const [openCallId, setOpenCallId] = useState(null);
 
   const q = new URLSearchParams({ page: String(page), limit: '50' });
@@ -81,6 +82,20 @@ export default function AccountsPage({ stage }) {
     navigate(`/accounts/${res.data.id}`);
   }
 
+  // Everyone in this list who can be called, in order. After each result the CRM offers the next one.
+  const callable = ['new', 'trying', 'not_now', 'lead'].includes(isProspects ? tab : stage)
+    ? (data?.data || []).filter((a) => canEdit(a) && a.contact_phone && !a.contact_do_not_call)
+    : [];
+  const targetFor = (a) => ({
+    accountId: a.id,
+    contactId: a.contact_id,
+    phone: a.contact_phone,
+    contact: a.contact_name,
+    company: a.name,
+    onSaved: refresh,
+  });
+  const callTarget = (a) => ({ ...targetFor(a), queue: callable.slice(callable.indexOf(a) + 1).map(targetFor) });
+
   const view = isProspects ? tab : stage;
   const columns = COLUMNS[view];
 
@@ -91,11 +106,19 @@ export default function AccountsPage({ stage }) {
           <h1>{copy.title}</h1>
           <p className="muted">{copy.sub}</p>
         </div>
-        {copy.add && (
-          <button className="btn btn-primary" onClick={() => setShowAdd(true)}>
-            {copy.add}
-          </button>
-        )}
+        <div className="filters">
+          {copy.add && (
+            <button className="btn" onClick={() => setShowAdd(true)}>
+              {copy.add}
+            </button>
+          )}
+          {callable.length > 0 && (
+            <button className="btn btn-call" onClick={() => startCall(callTarget(callable[0]))} title="Calls the first person, then offers the next one after each result">
+              <Phone size={16} strokeWidth={2} aria-hidden="true" />
+              Start calling ({callable.length})
+            </button>
+          )}
+        </div>
       </div>
 
       {isProspects && (
@@ -185,7 +208,7 @@ export default function AccountsPage({ stage }) {
                     view !== 'converted' &&
                     view !== 'customer' &&
                     (a.contact_phone ? (
-                      <CallButton phone={a.contact_phone} onCall={() => setCallFor({ accountId: a.id, contactId: a.contact_id, live: true })} />
+                      <CallButton target={callTarget(a)} doNotCall={Boolean(a.contact_do_not_call)} />
                     ) : (
                       <Link to={`/accounts/${a.id}`} className="btn btn-sm btn-ghost">
                         Add contact
@@ -216,20 +239,6 @@ export default function AccountsPage({ stage }) {
       {showAdd && (
         <Modal title={copy.add} onClose={() => setShowAdd(false)} wide>
           <AccountForm isNew defaultStage={stage === 'lead' ? 'lead' : 'prospect'} onSubmit={createAccount} onCancel={() => setShowAdd(false)} />
-        </Modal>
-      )}
-      {callFor && (
-        <Modal title="Call" onClose={() => setCallFor(null)} xl>
-          <CallResultForm
-            accountId={callFor.accountId}
-            contactId={callFor.contactId}
-            live={callFor.live}
-            onSaved={() => {
-              setCallFor(null);
-              refresh();
-            }}
-            onCancel={() => setCallFor(null)}
-          />
         </Modal>
       )}
       {openCallId && (

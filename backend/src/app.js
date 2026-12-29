@@ -12,7 +12,17 @@ const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const app = express();
 
 app.set('trust proxy', 1); // correct client IPs behind nginx / a load balancer
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        // Browser calling: the Plivo phone line and its ring tones.
+        'connect-src': ["'self'", 'https://*.plivo.com', 'wss://*.plivo.com'],
+        'media-src': ["'self'", 'blob:', 'https://*.plivo.com'],
+      },
+    },
+  })
+);
 app.use(cors({ origin: env.clientUrl, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());

@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useFetch } from '../hooks/useFetch.js';
-import Modal from '../components/Modal.jsx';
 import ActivityList from '../components/ActivityList.jsx';
-import CallResultForm from '../components/forms/CallResultForm.jsx';
+import { useCalls } from '../context/CallContext.jsx';
 import CallButton from '../components/CallButton.jsx';
 import { LifecycleBadge } from '../components/Badge.jsx';
 import { formatDate, formatDateTime, formatDuration, formatINR, stageLabel } from '../utils/format.js';
@@ -15,7 +14,7 @@ export default function MyDayPage() {
   const [owner, setOwner] = useState(''); // '' = me, 'all' = team, or a user id
   const { data: users } = useFetch(isAdmin ? '/users' : null);
   const { data, loading, error, reload } = useFetch(`/my-day${owner ? `?owner_id=${owner}` : ''}`);
-  const [logFor, setLogFor] = useState(null); // { accountId, dealId }
+  const { openResult } = useCalls();
 
   if (error) return <div className="page alert alert-error">{error}</div>;
   if (loading && !data) return <div className="page muted">Loading…</div>;
@@ -24,6 +23,24 @@ export default function MyDayPage() {
   const { stats } = data;
   const overdue = data.follow_ups.filter((f) => f.due_date < data.date);
   const dueToday = data.follow_ups.filter((f) => f.due_date === data.date);
+
+  // Call buttons know who comes after, so the CRM can offer the next person in the same list.
+  const targetFor = (r) => ({
+    accountId: r.account_id || r.id,
+    dealId: r.deal_id,
+    contactId: r.contact_id,
+    phone: r.contact_phone,
+    contact: r.contact_name,
+    company: r.account_name || r.name,
+    onSaved: reload,
+  });
+  const callTarget = (row, list) => ({
+    ...targetFor(row),
+    queue: list
+      .slice(list.indexOf(row) + 1)
+      .filter((r) => r.contact_phone && !r.contact_do_not_call)
+      .map(targetFor),
+  });
 
   return (
     <div className="page">
@@ -60,7 +77,7 @@ export default function MyDayPage() {
         {data.follow_ups.length === 0 ? (
           <p className="muted">Nothing due. Work through the never-contacted list below.</p>
         ) : (
-          <FollowUpTable rows={[...overdue, ...dueToday]} today={data.date} showOwner={owner === 'all'} onLog={setLogFor} />
+          <FollowUpTable rows={[...overdue, ...dueToday]} today={data.date} showOwner={owner === 'all'} onLog={(f) => openResult(targetFor(f))} callTarget={callTarget} />
         )}
       </section>
 
@@ -83,9 +100,9 @@ export default function MyDayPage() {
                     <td className="muted small">added {formatDate(a.created_at)}</td>
                     <td className="row-actions">
                       {a.contact_phone ? (
-                        <CallButton phone={a.contact_phone} onCall={() => setLogFor({ accountId: a.id, contactId: a.contact_id, live: true })} />
+                        <CallButton target={callTarget(a, data.never_contacted)} doNotCall={Boolean(a.contact_do_not_call)} />
                       ) : (
-                        <button className="btn btn-sm" onClick={() => setLogFor({ accountId: a.id })}>
+                        <button className="btn btn-sm" onClick={() => openResult(targetFor(a))}>
                           Log call
                         </button>
                       )}
@@ -130,21 +147,6 @@ export default function MyDayPage() {
         </section>
       </div>
 
-      {logFor && (
-        <Modal title={logFor.live ? 'Call' : 'Call result'} onClose={() => setLogFor(null)} xl={logFor.live} wide={!logFor.live}>
-          <CallResultForm
-            accountId={logFor.accountId}
-            dealId={logFor.dealId}
-            contactId={logFor.contactId}
-            live={logFor.live}
-            onSaved={() => {
-              setLogFor(null);
-              reload();
-            }}
-            onCancel={() => setLogFor(null)}
-          />
-        </Modal>
-      )}
     </div>
   );
 }
@@ -159,7 +161,7 @@ function Stat({ label, value, sub, tone }) {
   );
 }
 
-function FollowUpTable({ rows, today, showOwner, onLog }) {
+function FollowUpTable({ rows, today, showOwner, onLog, callTarget }) {
   return (
     <table className="table">
       <thead>
@@ -198,9 +200,9 @@ function FollowUpTable({ rows, today, showOwner, onLog }) {
             {showOwner && <td>{f.owner_name}</td>}
             <td className="row-actions">
               {f.contact_phone && (
-                <CallButton phone={f.contact_phone} onCall={() => onLog({ accountId: f.account_id, dealId: f.deal_id, contactId: f.contact_id, live: true })} />
+                <CallButton target={callTarget(f, rows)} doNotCall={Boolean(f.contact_do_not_call)} />
               )}
-              <button className="btn btn-sm" onClick={() => onLog({ accountId: f.account_id, dealId: f.deal_id, contactId: f.contact_id })}>
+              <button className="btn btn-sm" onClick={() => onLog(f)}>
                 Log result
               </button>
             </td>

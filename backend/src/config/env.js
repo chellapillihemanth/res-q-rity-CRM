@@ -7,11 +7,14 @@ if (isProd && !process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET must be set in production');
 }
 
+const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+const digits = (text) => String(text || '').replace(/\D/g, '');
+
 const env = {
   isProd,
   port: Number(process.env.PORT) || 5000,
   host: process.env.HOST || undefined, // 127.0.0.1 on a server, so only the web server can reach the API
-  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  clientUrl,
 
   db: {
     host: process.env.DB_HOST || 'localhost',
@@ -32,6 +35,20 @@ const env = {
     pass: process.env.SMTP_PASS || '',
     from: process.env.MAIL_FROM || 'Res-Q-Rity CRM <crm@resqrity.local>',
   },
+
+  // Browser calling. Stays off until all three of ID, token and caller ID are set.
+  plivo: {
+    authId: process.env.PLIVO_AUTH_ID || '',
+    authToken: process.env.PLIVO_AUTH_TOKEN || '',
+    callerId: digits(process.env.PLIVO_CALLER_ID), // our Plivo number, e.g. 918012345678
+    enabled: Boolean(process.env.PLIVO_AUTH_ID && process.env.PLIVO_AUTH_TOKEN && digits(process.env.PLIVO_CALLER_ID)),
+    record: process.env.PLIVO_RECORD !== 'false',
+    transcribe: process.env.PLIVO_TRANSCRIBE === 'true', // English only, charged per minute
+    clientRegion: process.env.PLIVO_CLIENT_REGION || '', // empty = nearest Plivo location
+    webhookUrl: (process.env.PLIVO_WEBHOOK_URL || clientUrl).replace(/\/+$/, ''), // public address Plivo can reach
+    apiUrl: process.env.PLIVO_API_URL || 'https://api.plivo.com/v1',
+  },
+  recordingsDir: process.env.RECORDINGS_DIR || '', // keep our own copy of recordings here (needs a permanent disk)
 
   renewalReminderDays: (process.env.RENEWAL_REMINDER_DAYS || '60,30,7')
     .split(',')

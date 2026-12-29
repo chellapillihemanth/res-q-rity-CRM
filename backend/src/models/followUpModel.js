@@ -21,7 +21,9 @@ async function due({ ownerId, until }) {
             (SELECT c.name FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
              ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_name,
             (SELECT c.phone FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
-             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_phone
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_phone,
+            (SELECT c.do_not_call FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_do_not_call
      FROM deals d
      JOIN accounts a ON a.id = d.account_id
      LEFT JOIN users u ON u.id = d.owner_id
@@ -37,6 +39,8 @@ async function due({ ownerId, until }) {
             (SELECT c.name FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
              ORDER BY c.is_primary DESC, c.id LIMIT 1),
             (SELECT c.phone FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1),
+            (SELECT c.do_not_call FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
              ORDER BY c.is_primary DESC, c.id LIMIT 1)
      FROM accounts a
      LEFT JOIN users u ON u.id = a.owner_id
@@ -70,7 +74,9 @@ async function neverContacted({ ownerId, limit = 25 }) {
             (SELECT c.name FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
              ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_name,
             (SELECT c.phone FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
-             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_phone
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_phone,
+            (SELECT c.do_not_call FROM contacts c WHERE c.account_id = a.id AND c.deleted_at IS NULL
+             ORDER BY c.is_primary DESC, c.id LIMIT 1) AS contact_do_not_call
      FROM accounts a
      LEFT JOIN users u ON u.id = a.owner_id
      WHERE ${whereSql}

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, errorMessage } from '../../api/client.js';
 import { useFetch } from '../../hooks/useFetch.js';
+import { useCalls } from '../../context/CallContext.jsx';
+import CallControls, { PhaseText, useTalkTime } from '../CallControls.jsx';
 import { LifecycleBadge } from '../Badge.jsx';
 import QualificationFields, { qualificationFromAccount, qualificationScore } from '../QualificationFields.jsx';
 import {
@@ -104,9 +106,13 @@ const EMPTY = {
   wrong_action: '',
   notes: '',
   duration: '',
+  do_not_call: false,
 };
 
-export default function CallResultForm({ accountId, contactId, dealId, live = false, onSaved, onCancel }) {
+/** browser = the call runs in this browser (Plivo). callId = an earlier browser call that still needs a result. */
+export default function CallResultForm({ accountId, contactId, dealId, callId = null, live = false, browser = false, onSaved, onCancel }) {
+  const { config, phone, calling, redial, usePhoneApp: switchToPhoneApp } = useCalls();
+  const talkTime = useTalkTime();
   const { data } = useFetch(`/accounts/${accountId}`);
   const { data: products } = useFetch('/products');
   const { data: me } = useFetch('/auth/me');
@@ -116,10 +122,10 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
   const [startedAt] = useState(() => Date.now());
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    if (phase !== 'talk') return undefined;
+    if (phase !== 'talk' || browser) return undefined;
     const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
     return () => clearInterval(t);
-  }, [phase, startedAt]);
+  }, [phase, startedAt, browser]);
 
   // Qualification answers (prefilled from the account once it loads).
   const [qual, setQual] = useState(null);
@@ -186,6 +192,34 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
     setPhase('result');
   }
 
+  // Browser call is over -> go to the result questions, with the first answer filled in.
+  useEffect(() => {
+    if (!browser || phase !== 'talk' || phone.phase !== 'ended' || !qual) return undefined;
+    if (phone.answered) {
+      set({ duration: String(Math.max(1, Math.ceil(talkTime / 60))), reached: s.reached || 'spoke' });
+      setPhase('result');
+      return undefined;
+    }
+    if (!phone.rang) return undefined; // never connected: stay here and offer to try again
+    let gone = false;
+    const next = (reached) => {
+      if (gone) return;
+      set({ reached });
+      setPhase('result');
+    };
+    // Plivo tells our server whether it was busy or not answered.
+    const t = setTimeout(() => {
+      api
+        .get(`/calls/${phone.callId}`)
+        .then(({ data: c }) => next(c.answered ? 'spoke' : c.status === 'busy' ? 'busy' : 'no_answer'))
+        .catch(() => next('no_answer'));
+    }, 800);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, [browser, phase, phone.phase, Boolean(qual)]);
+
   async function handleSave(e) {
     e.preventDefault();
     if (!plan.ready) return;
@@ -196,6 +230,8 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
         ...plan.payload,
         qualification: s.reached === 'spoke' ? qualificationPayload() : undefined,
         account_id: accountId,
+        call_id: callId || (browser ? phone.callId : null) || undefined,
+        do_not_call: s.do_not_call || undefined,
         contact_id: who.contact_id || null,
         deal_id: deal ? deal.id : null,
       });
@@ -216,29 +252,53 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
     const score = qualificationScore(qual);
     return (
       <div className="on-call">
-        <div className="on-call-bar">
-          <div>
-            <span className="live-dot" aria-hidden="true" /> On call with <strong>{contact?.name || 'contact'}</strong> · {account.name}
+        <div className={`on-call-bar ${browser ? `phase-${phone.phase}` : ''}`}>
+          <div className="on-call-who">
+            <div>
+              <span className="live-dot" aria-hidden="true" />
+              <strong>{contact?.name || 'Contact'}</strong>, {account.name}
+            </div>
+            {browser && phone.weak && calling && <div className="small text-warn">Weak internet. The sound may break.</div>}
           </div>
-          <div className="on-call-timer" aria-label="Call duration">
-            {mmss}
+          <div className="on-call-timer" aria-label="Call status" role="status">
+            {browser ? <PhaseText /> : mmss}
           </div>
+          {browser && <CallControls />}
         </div>
+
+        {browser && phone.phase === 'ended' && !phone.rang && (
+          <div className="alert alert-error banner" role="alert">
+            <span>{phone.error || 'The call was cancelled before it rang.'}</span>
+            <span className="row-actions">
+              <button type="button" className="btn btn-sm btn-ghost" onClick={switchToPhoneApp}>
+                Use my phone instead
+              </button>
+              <button type="button" className="btn btn-sm btn-call" onClick={redial}>
+                Try again
+              </button>
+            </span>
+          </div>
+        )}
+        {browser && config?.record && calling && <p className="muted small on-call-note">This call is recorded. Tell them at the start.</p>}
 
         <div className="on-call-grid">
           <div className="on-call-left">
             <div className="contact-card">
-              <select value={who.contact_id} onChange={(e) => setWho({ ...who, contact_id: e.target.value })} aria-label="Contact">
-                {contacts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              {browser ? (
+                <strong>{contact?.name}</strong>
+              ) : (
+                <select value={who.contact_id} onChange={(e) => setWho({ ...who, contact_id: e.target.value })} aria-label="Contact">
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {contact && (
                 <div className="small">
                   {contact.title && <div className="muted">{contact.title}</div>}
-                  {contact.phone && <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>}
+                  {contact.phone && (browser ? <div>{contact.phone}</div> : <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>)}
                   {contact.email && <div className="muted">{contact.email}</div>}
                 </div>
               )}
@@ -293,7 +353,7 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
           </div>
         </div>
 
-        <div className="form-actions">
+        <div className="form-actions" hidden={browser}>
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
             Cancel
           </button>
@@ -525,7 +585,7 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
                 : 'e.g. Rang twice, phone switched off'
             }
           />
-          {s.reached === 'spoke' && (
+          {s.reached === 'spoke' && !browser && !callId && (
             <div className="inline-fields">
               <span className="muted small">Call length (minutes, optional)</span>
               <input type="number" min="0" max="600" value={s.duration} onChange={(e) => set({ duration: e.target.value })} />
@@ -534,8 +594,15 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
         </div>
       )}
 
+      {who.contact_id && (s.interest === 'not_interested' || s.progress === 'not_going') && (
+        <label className="checkbox">
+          <input type="checkbox" checked={s.do_not_call} onChange={(e) => set({ do_not_call: e.target.checked })} />
+          {contact?.name || 'They'} asked us never to call again
+        </label>
+      )}
+
       {/* What will happen */}
-      {plan.effects.length > 0 && (
+      {(plan.effects.length > 0 || s.do_not_call) && (
         <div className="effects">
           <div className="effects-title">When you save</div>
           <ul>
@@ -544,6 +611,7 @@ export default function CallResultForm({ accountId, contactId, dealId, live = fa
                 {e.text}
               </li>
             ))}
+            {s.do_not_call && <li className="effect-bad">Calling {contact?.name || 'this person'} is blocked in the CRM</li>}
           </ul>
         </div>
       )}

@@ -7,7 +7,7 @@ Internal CRM for prospects → leads → pipeline → revenue → renewals.
 | 1 | ✅ done | Prospects/leads, Apollo import, pipeline, revenue dashboard, renewals |
 | 2a | ✅ done | Activity logging (calls/meetings/notes), My Day, 7 PM "no updates" email, admin daily report |
 | 2a+ | ✅ done | Call screen with script + lead qualification (6 questions, score), guided call result, Calls log with admin review, prospect status tabs (nothing deleted) |
-| 2b | next | Plivo click-to-call: automatic call logging + recordings |
+| 2b | built, needs a Plivo account | Calling from the browser through Plivo: call bar, recordings, do-not-call, "needs a result" reminders |
 | 3 | planned | AI transcripts, summaries and intents (needs cost approval) |
 
 ```
@@ -81,8 +81,24 @@ A request flows: `routes/dealRoutes.js` → `controllers/dealController.changeSt
 1. **Call** button (prospect list, company page, My Day) → dials the number and opens the **call screen**: timer, contact, "last time" notes, a first-call script, the 6 **qualification** questions (need, current setup, size, decision maker, budget, timeline) and notes.
 2. **End call** → **Call result**: did you get through? → interested? → product → next step + date. A preview shows what will happen (becomes lead, deal created, next follow-up).
 3. **Prospects** has status tabs: *New – never called · Trying to reach · Spoke – not yet · Not interested · Became lead*. "Not interested" keeps the reason, who marked it and when; it can be reopened.
-4. **Calls** page: every call with result, notes, length, recording (after Plivo) and AI summary (Phase 3). Admin marks calls *Good call* / *Needs coaching* with feedback the salesperson sees.
+4. **Calls** page: every call with result, notes, length, recording and AI summary (Phase 3). Admin marks calls *Good call* / *Needs coaching* with feedback the salesperson sees.
 5. **Qualification score** (0–6) shows on leads and companies, so lead quality is visible, not just lead count.
+
+## Browser calling (Plivo)
+
+Off until `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` and `PLIVO_CALLER_ID` are set in the server settings. While it is off, the Call button opens the phone app.
+
+1. The salesperson clicks **Call**. The browser gets a login token (`POST /calls/token`) and the server creates a `calls` row with a one-time code (`POST /calls`).
+2. The browser dials through Plivo. Plivo asks `POST /api/plivo/answer` what to do; the server finds the row by its code and replies with the number to ring. The number always comes from the database.
+3. Plivo reports answered / busy / ended / recording to `/api/plivo/calls/:ref/...`. Every request must carry a valid Plivo signature.
+4. Saving the result links it to the call. Calls without a result are listed on the **Calls** page.
+
+Code: `frontend/src/services/phoneLine.js` (the line), `frontend/src/context/CallContext.jsx` (the call screen), `backend/src/services/plivoService.js`, `backend/src/controllers/callController.js` and `plivoController.js`.
+
+- The Plivo account must use the **India** data region. `CLIENT_URL` must be the public https address (or set `PLIVO_WEBHOOK_URL`).
+- Only Indian numbers can be called. Contacts marked **Do not call** are refused by the server.
+- `PLIVO_RECORD=false` turns recording off. `PLIVO_TRANSCRIBE=true` adds an English transcript (charged per minute).
+- Plivo's pages disagree on how long recordings are kept (30 or 90 days). To keep them, set `RECORDINGS_DIR` to a folder on a permanent disk. On Railway: add a volume, use its mount path, and set `RAILWAY_RUN_UID=0` so the app may write to it.
 
 ## Permissions
 
@@ -113,6 +129,8 @@ GET    /subscriptions?due_within=60     POST /subscriptions
 GET    /oems  /products  /oem-contacts
 GET    /activities?account_id=&deal_id=&user_id=me&from=&to=
 POST   /activities {account_id, type, outcome, notes, next_follow_up_at | no_follow_up, deal_id?, contact_id?, duration_minutes?}
+GET    /calls/config  /calls/without-result  /calls/:id  /calls/:id/recording
+POST   /calls/token   POST /calls {account_id, contact_id, deal_id?}
 GET    /my-day                         (admin: ?owner_id=<id>|all)
 GET    /reports/dashboard?from=&to=&owner_id=
 GET    /reports/daily-activity?from=&to=                  (admin)

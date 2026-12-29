@@ -18,7 +18,7 @@ import ContactForm from '../components/forms/ContactForm.jsx';
 import DealForm from '../components/forms/DealForm.jsx';
 import SubscriptionForm from '../components/forms/SubscriptionForm.jsx';
 import ActivityForm from '../components/forms/ActivityForm.jsx';
-import CallResultForm from '../components/forms/CallResultForm.jsx';
+import { useCalls } from '../context/CallContext.jsx';
 import {
   LIFECYCLE_STAGES,
   dealTypeLabel,
@@ -45,10 +45,11 @@ export default function AccountDetailPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') || 'overview';
   const { user, isAdmin } = useAuth();
+  const { openResult } = useCalls();
   const { data, loading, error, reload } = useFetch(`/accounts/${id}`);
   const { data: audit, reload: reloadAudit } = useFetch(`/audit/account/${id}`);
 
-  // Which modal is open: { type, record?, dealId?, contactId?, live?, prefill? }
+  // Which modal is open: { type, record?, prefill? }
   const [modal, setModal] = useState(null);
   const close = () => setModal(null);
 
@@ -75,6 +76,7 @@ export default function AccountDetailPage() {
       alert(errorMessage(err));
     }
   };
+  const callTarget = (c) => ({ accountId: account.id, contactId: c?.id, phone: c?.phone, contact: c?.name, company: account.name, onSaved: refresh });
   const saved = () => {
     close();
     refresh();
@@ -140,10 +142,10 @@ export default function AccountDetailPage() {
         </div>
         <div className="filters">
           {canEdit && primary?.phone && (
-            <CallButton phone={primary.phone} className="btn btn-call" onCall={() => setModal({ type: 'call', contactId: primary.id, live: true })} />
+            <CallButton target={callTarget(primary)} doNotCall={Boolean(primary.do_not_call)} label={`Call ${primary.name}`} className="btn btn-call" />
           )}
           {canEdit && (
-            <button className="btn" onClick={() => setModal({ type: 'call' })}>
+            <button className="btn" onClick={() => openResult(callTarget(primary))}>
               Log call result
             </button>
           )}
@@ -275,7 +277,7 @@ export default function AccountDetailPage() {
                       <td className="row-actions">
                         {canEdit && (
                           <>
-                            <CallButton phone={c.phone} onCall={() => setModal({ type: 'call', contactId: c.id, live: true })} />
+                            <CallButton target={callTarget(c)} doNotCall={Boolean(c.do_not_call)} />
                             <button className="btn btn-sm btn-ghost" onClick={() => setModal({ type: 'contact', record: c })}>
                               Edit
                             </button>
@@ -365,7 +367,7 @@ export default function AccountDetailPage() {
               <h2>Calls ({calls.length})</h2>
               {canEdit && (
                 <div className="row-actions">
-                  <button className="btn btn-sm" onClick={() => setModal({ type: 'call' })}>
+                  <button className="btn btn-sm" onClick={() => openResult(callTarget(primary))}>
                     Log call result
                   </button>
                 </div>
@@ -432,7 +434,7 @@ export default function AccountDetailPage() {
                     <td>{d.owner_name || '—'}</td>
                     <td className="row-actions">
                       {canEdit && d.stage !== 'won' && d.stage !== 'lost' && (
-                        <button className="btn btn-sm" onClick={() => setModal({ type: 'call', dealId: d.id })}>
+                        <button className="btn btn-sm" onClick={() => openResult({ ...callTarget(primary), dealId: d.id })}>
                           Log call
                         </button>
                       )}
@@ -542,11 +544,6 @@ export default function AccountDetailPage() {
       {modal?.type === 'subscription' && (
         <Modal title={modal.record ? 'Edit subscription' : 'Add subscription'} onClose={close} wide>
           <SubscriptionForm initial={modal.record} isNew={!modal.record} prefill={modal.prefill} contacts={contacts} onSubmit={saveSubscription} onCancel={close} />
-        </Modal>
-      )}
-      {modal?.type === 'call' && (
-        <Modal title={modal.live ? 'Call' : 'Call result'} onClose={close} xl={modal.live} wide={!modal.live}>
-          <CallResultForm accountId={id} dealId={modal.dealId} contactId={modal.contactId} live={modal.live} onSaved={saved} onCancel={close} />
         </Modal>
       )}
       {modal?.type === 'callDetail' && (

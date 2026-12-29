@@ -88,6 +88,7 @@
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body, #root { height: 100%; }
 body {
   margin: 0;
@@ -558,12 +559,59 @@ input[type='date'], input[type='time'] { color-scheme: inherit; }
 /* ---------- On-call screen (a moment: the live call) ---------- */
 .on-call { display: flex; flex-direction: column; gap: 16px; }
 .on-call-bar {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
   padding: 12px 16px; border-radius: 10px;
   background: var(--bg-deep); border: 1px solid rgba(76, 195, 138, 0.25); color: var(--text-2);
 }
 .on-call-bar strong { color: var(--text); font-weight: 500; }
+.on-call-who { flex: 1; min-width: 180px; }
 .on-call-timer { font: 500 22px/1 var(--font-mono); color: var(--good); font-variant-numeric: tabular-nums; }
+.on-call-note { margin: -8px 0 0; }
+/* Not talking yet, or over: quiet until they answer */
+.on-call-bar:is(.phase-connecting, .phase-ringing, .phase-ended) { border-color: var(--border-strong); }
+.on-call-bar:is(.phase-connecting, .phase-ringing, .phase-ended) .on-call-timer { font-size: 16px; color: var(--text-2); }
+.on-call-bar:is(.phase-connecting, .phase-ringing) .live-dot { background: var(--warn); }
+.on-call-bar.phase-ended .live-dot { background: var(--muted); }
+
+.call-controls { display: flex; gap: 8px; align-items: center; }
+.ctl {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; min-width: 44px; padding: 0 16px;
+  font: 500 14px/1 var(--font-ui); color: var(--text); cursor: pointer; white-space: nowrap;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+}
+.ctl:hover:not(:disabled) { border-color: var(--border-strong); }
+.ctl:disabled { opacity: 0.45; cursor: not-allowed; }
+.ctl-on { background: var(--warn-soft); color: var(--warn); }
+.ctl-end { background: #c62f35; border-color: #c62f35; color: #fff; }
+.ctl-end:hover:not(:disabled) { background: #ad272d; border-color: #ad272d; }
+.call-controls.compact .ctl { padding: 0 12px; height: 40px; }
+.call-controls.compact .ctl span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.keypad-wrap { position: relative; }
+.keypad {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 3; display: grid; grid-template-columns: repeat(3, 48px); gap: 4px; padding: 8px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-float);
+}
+.keypad button { height: 44px; font: 500 16px/1 var(--font-mono); color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; }
+.keypad button:hover { border-color: var(--border-strong); }
+
+/* Small bar: the running call, or who to call next */
+.call-dock {
+  position: fixed; right: 24px; bottom: 24px; z-index: 40; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
+  padding: 12px 16px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--shadow-float);
+  animation: rise 220ms var(--ease) both;
+}
+.call-dock .live-dot { margin: 0; flex-shrink: 0; }
+.call-dock-who { display: flex; flex-direction: column; min-width: 0; padding: 0; font: inherit; text-align: left; color: var(--text); background: none; border: none; }
+button.call-dock-who { cursor: pointer; }
+.call-dock-who strong { font-weight: 500; }
+.call-dock-who strong, .call-dock-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-dock-who span { font-size: 12px; line-height: 16px; color: var(--text-2); }
+.call-dock-time { font: 500 14px/1 var(--font-mono); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.needs-result { border-color: rgba(229, 180, 90, 0.35); }
+.needs-result ul { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.needs-result li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
 .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 8px; vertical-align: middle; }
 .on-call-grid { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; }
 .on-call-left, .on-call-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -608,6 +656,18 @@ input[type='date'], input[type='time'] { color-scheme: inherit; }
   .card-span-2 { grid-column: auto; }
   .grid-2 > *, .split > * { min-width: 0; }
   .card:has(.table) { overflow-x: auto; } /* wide tables scroll inside their card, not the page */
+  /* Call buttons stay in view while the rest of a wide table scrolls */
+  .table td.row-actions { position: sticky; right: 0; background: var(--surface); }
+  .call-dock { left: 16px; right: 16px; bottom: 16px; }
+  .call-dock-who { flex: 1; }
+  .on-call-bar { position: sticky; top: 0; z-index: 2; } /* Hang up is always in reach */
+  .on-call-bar .call-controls { width: 100%; }
+  .on-call-bar .ctl { padding: 0 8px; gap: 6px; }
+  .ctl svg { flex-shrink: 0; }
+  .on-call-bar .call-controls > * { flex: 1; }
+  .keypad-wrap .ctl { width: 100%; }
+  .keypad { right: auto; left: 50%; transform: translateX(-50%); }
+  .modal-backdrop { padding: 16px 8px; }
   .form-grid { grid-template-columns: 1fr; }
   .filters input:not([type='date']) { min-width: 0; flex: 1; }
   .board { grid-template-columns: repeat(4, 264px); }

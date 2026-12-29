@@ -15,6 +15,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { CallProvider } from '../context/CallContext.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 
 const ICON = { size: 16, strokeWidth: 1.5 };
@@ -49,47 +50,49 @@ export default function Layout() {
   const { user, isAdmin, logout } = useAuth();
 
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <img src="/logo.png" alt="Res-Q-Rity" className="brand-logo" />
-          <span className="brand-product">Sales CRM</span>
-        </div>
+    <CallProvider>
+      <div className="app">
+        <aside className="sidebar">
+          <div className="brand">
+            <img src="/logo.png" alt="Res-Q-Rity" className="brand-logo" />
+            <span className="brand-product">Sales CRM</span>
+          </div>
 
-        <nav className="nav">
-          {NAV.filter((item) => !item.adminOnly || isAdmin).map((item) =>
-            item.section ? (
-              <div key={item.section} className="nav-section">
-                {item.section}
-              </div>
-            ) : (
-              <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
-                <item.icon {...ICON} className="nav-icon" aria-hidden="true" />
-                <span>{item.label}</span>
-              </NavLink>
-            )
-          )}
-        </nav>
+          <nav className="nav">
+            {NAV.filter((item) => !item.adminOnly || isAdmin).map((item) =>
+              item.section ? (
+                <div key={item.section} className="nav-section">
+                  {item.section}
+                </div>
+              ) : (
+                <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
+                  <item.icon {...ICON} className="nav-icon" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </NavLink>
+              )
+            )}
+          </nav>
 
-        <div className="sidebar-user">
-          <span className="avatar" aria-hidden="true">
-            {initials(user.name)}
-          </span>
-          <span className="sidebar-user-text">
-            <span className="sidebar-user-name">{user.name}</span>
-            <span className="sidebar-user-role">{user.role === 'admin' ? 'Admin' : 'Sales'}</span>
-          </span>
-          <button className="icon-btn" onClick={logout} title="Log out" aria-label="Log out">
-            <LogOut {...ICON} />
-          </button>
-        </div>
-      </aside>
-      <main className="content">
-        <div className="topbar">
-          <ThemeToggle />
-        </div>
-        <Outlet />
-      </main>
-    </div>
+          <div className="sidebar-user">
+            <span className="avatar" aria-hidden="true">
+              {initials(user.name)}
+            </span>
+            <span className="sidebar-user-text">
+              <span className="sidebar-user-name">{user.name}</span>
+              <span className="sidebar-user-role">{user.role === 'admin' ? 'Admin' : 'Sales'}</span>
+            </span>
+            <button className="icon-btn" onClick={logout} title="Log out" aria-label="Log out">
+              <LogOut {...ICON} />
+            </button>
+          </div>
+        </aside>
+        <main className="content">
+          <div className="topbar">
+            <ThemeToggle />
+          </div>
+          <Outlet />
+        </main>
+      </div>
+    </CallProvider>
   );
 }

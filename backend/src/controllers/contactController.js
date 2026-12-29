@@ -15,6 +15,7 @@ function cleanContactInput(body) {
   }
   if (data.email) data.email = String(data.email).trim().toLowerCase();
   if (data.is_primary !== undefined) data.is_primary = data.is_primary ? 1 : 0;
+  if (data.do_not_call !== undefined) data.do_not_call = data.do_not_call ? 1 : 0;
   return data;
 }
 

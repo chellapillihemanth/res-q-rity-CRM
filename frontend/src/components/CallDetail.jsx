@@ -7,7 +7,7 @@ import { REVIEW, formatDate, formatDateTime, formatDuration, outcomeInfo } from 
 
 /**
  * Everything about one call: result, notes, recording, AI summary, transcript, admin review.
- * Recording / AI parts fill in automatically once Plivo (2b) and AI (Phase 3) are connected.
+ * The recording fills in after a browser call. AI summaries come in Phase 3.
  */
 export default function CallDetail({ activityId, onChanged }) {
   const { isAdmin } = useAuth();
@@ -21,7 +21,7 @@ export default function CallDetail({ activityId, onChanged }) {
 
   const outcome = outcomeInfo(call.outcome);
   const review = call.review_status ? REVIEW[call.review_status] : null;
-  const recordingSrc = call.recording_path || call.recording_url;
+  const recordingSrc = call.recording_url;
   const summary = call.ai_summary || null;
   const commentValue = comment ?? call.review_comment ?? '';
 
@@ -73,7 +73,9 @@ export default function CallDetail({ activityId, onChanged }) {
         {recordingSrc ? (
           <audio controls preload="none" src={recordingSrc} className="audio" />
         ) : (
-          <p className="muted small">No recording. Calls made through the CRM phone line (Plivo) will be recorded here automatically.</p>
+          <p className="muted small">{call.call_record_id && call.duration_seconds
+              ? 'The recording appears here a minute or two after the call.'
+              : 'No recording. Answered calls made from the browser are recorded here automatically.'}</p>
         )}
       </section>
 

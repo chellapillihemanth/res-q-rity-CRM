@@ -12,7 +12,9 @@ const selectSql = (withTranscript = false) => `
          a.name AS account_name, a.lifecycle_stage AS account_stage,
          c.name AS contact_name, c.phone AS contact_phone, c.title AS contact_title,
          d.title AS deal_title,
-         tc.id AS call_record_id, tc.status AS call_status, tc.recording_url, tc.recording_path,
+         tc.id AS call_record_id, tc.status AS call_status, 
+         IF(tc.recording_url IS NULL AND tc.recording_path IS NULL, NULL, CONCAT('/api/calls/', tc.id, '/recording')) AS recording_url,
+        
          tc.ai_status, tc.ai_summary${withTranscript ? ', tc.transcript' : ''}
   FROM activities ac
   JOIN accounts a ON a.id = ac.account_id

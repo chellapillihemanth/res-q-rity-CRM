@@ -20,6 +20,7 @@ const productModel = require('../models/productModel');
 const activityModel = require('../models/activityModel');
 const accountModel = require('../models/accountModel');
 const contactModel = require('../models/contactModel');
+const callModel = require('../models/callModel');
 const dealModel = require('../models/dealModel');
 const auditModel = require('../models/auditModel');
 const { isAdmin, assertCanEdit } = require('../middlewares/auth');
@@ -134,6 +135,16 @@ async function create(req, res) {
     if (!deal || deal.account_id !== accountId) throw new AppError(400, 'Deal must belong to this account');
   }
 
+  // Result of a call made from the browser: must be the user's own call to this account.
+  let phoneCall = null;
+  if (req.body.call_id && type === 'call') {
+    phoneCall = await callModel.findById(toId(req.body.call_id, 'call_id'));
+    if (!phoneCall || phoneCall.account_id !== accountId || phoneCall.user_id !== req.user.id) {
+      throw new AppError(400, 'This call does not belong to you or to this account');
+    }
+    if (phoneCall.activity_id) throw new AppError(409, 'The result of this call is already saved');
+  }
+
   // Next step is mandatory: a date, or an explicit "no follow-up needed".
   const nextFollowUp = req.body.next_follow_up_at || null;
   const noFollowUp = req.body.no_follow_up === true || req.body.no_follow_up === 'true';
@@ -230,8 +241,14 @@ async function create(req, res) {
       duration_seconds: minutesToSeconds(req.body.duration_minutes),
       next_follow_up_at: nextFollowUp,
       next_step: nextFollowUp ? nextStep : null,
+      source: phoneCall ? 'telephony' : 'manual',
     };
     const newId = await activityModel.create(record, conn);
+    if (phoneCall) {
+      if (!(await callModel.linkActivity(phoneCall.id, newId, conn))) throw new AppError(409, 'The result of this call is already saved');
+      await callModel.copyDurationToActivity(phoneCall.id, conn);
+    }
+    if (contactId && req.body.do_not_call === true) await contactModel.update(contactId, { do_not_call: 1 }, conn);
     const saved = await activityModel.findById(newId, conn);
 
     // Notes are internal; everything else counts as contacting the account.

@@ -6,6 +6,7 @@ import Modal from '../components/Modal.jsx';
 import OwnerSelect from '../components/OwnerSelect.jsx';
 import CallLogTable from '../components/CallLogTable.jsx';
 import CallDetail from '../components/CallDetail.jsx';
+import CallsWithoutResult from '../components/CallsWithoutResult.jsx';
 import { OUTCOMES, addDaysString, todayString } from '../utils/format.js';
 
 const RANGES = [
@@ -48,6 +49,8 @@ export default function CallsPage() {
           </p>
         </div>
       </div>
+
+      <CallsWithoutResult onSaved={reload} />
 
       <div className="filters">
         <div className="tabs">
